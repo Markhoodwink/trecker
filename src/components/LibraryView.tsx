@@ -19,10 +19,12 @@ import {
   matchesMuscleFilter,
   type MuscleFilterValue,
 } from '../lib/muscleFilters';
+import type { CheckRemoteProfileResult } from '../lib/syncClient';
 import { CustomExerciseModal } from './CustomExerciseModal';
 import { ExerciseDetailModal } from './ExerciseDetailModal';
 import { ExerciseIllustration } from './ExerciseIllustration';
 import { HorizontalChipBar } from './HorizontalChipBar';
+import { SyncProfileCard } from './SyncProfileCard';
 import { TemplateEditorModal } from './TemplateEditorModal';
 import { TemplateMusclePreview } from './TemplateMusclePreview';
 
@@ -31,6 +33,7 @@ export interface LibraryViewProps {
   customExercises: CustomExercise[];
   templates: WorkoutTemplate[];
   workouts: WorkoutSession[];
+  syncCode: string;
   syncSettings: SyncSettings;
   syncState: SyncRuntimeState;
   resolvedApiBaseUrl: string;
@@ -40,6 +43,12 @@ export interface LibraryViewProps {
   onDeleteTemplate: (id: string) => void;
   onStartFromTemplate: (template: WorkoutTemplate) => void;
   onChangeSyncSettings: (settings: SyncSettings) => void;
+  onCheckRemoteProfile: (code: string) => Promise<CheckRemoteProfileResult>;
+  onSwitchSyncCode: (
+    code: string,
+    mode: 'replace' | 'merge',
+  ) => Promise<{ ok: boolean; error: string | null }>;
+  onCreateFreshProfile: () => void;
   onSyncNow: () => void;
   onExportBackup: () => void;
   onImportBackup: (snapshot: TreckerDatabaseSnapshot, mode: 'merge' | 'replace') => void;
@@ -107,6 +116,7 @@ export function LibraryView({
   customExercises,
   templates,
   workouts,
+  syncCode,
   syncSettings,
   syncState,
   resolvedApiBaseUrl,
@@ -116,6 +126,9 @@ export function LibraryView({
   onDeleteTemplate,
   onStartFromTemplate,
   onChangeSyncSettings,
+  onCheckRemoteProfile,
+  onSwitchSyncCode,
+  onCreateFreshProfile,
   onSyncNow,
   onExportBackup,
   onImportBackup,
@@ -130,18 +143,10 @@ export function LibraryView({
   const [tplModalOpen, setTplModalOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<WorkoutTemplate | null>(null);
   const [confirmDeleteTplId, setConfirmDeleteTplId] = useState<string | null>(null);
-  const [apiBaseUrlInput, setApiBaseUrlInput] = useState(syncSettings.apiBaseUrl);
-  const [apiKeyInput, setApiKeyInput] = useState(syncSettings.apiKey);
-  const [settingsSavedMsg, setSettingsSavedMsg] = useState<string | null>(null);
   const [pendingImport, setPendingImport] = useState<TreckerDatabaseSnapshot | null>(null);
   const [importFeedback, setImportFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [changelogOpen, setChangelogOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    setApiBaseUrlInput(syncSettings.apiBaseUrl);
-    setApiKeyInput(syncSettings.apiKey);
-  }, [syncSettings.apiBaseUrl, syncSettings.apiKey]);
 
   useEffect(() => {
     if (!changelogOpen) return;
@@ -170,13 +175,6 @@ export function LibraryView({
   }, [allExercises, searchQuery, muscleFilter]);
 
   const activeTemplates = useMemo(() => templates.filter((t) => !t.deletedAt), [templates]);
-
-  const handleSaveSettings = (event: React.FormEvent) => {
-    event.preventDefault();
-    onChangeSyncSettings({ apiBaseUrl: apiBaseUrlInput.trim(), apiKey: apiKeyInput.trim() });
-    setSettingsSavedMsg('Параметры подключения сохранены.');
-    window.setTimeout(() => setSettingsSavedMsg(null), 3000);
-  };
 
   const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -499,6 +497,16 @@ export function LibraryView({
 
       {activeTab === 'settings' && (
         <div className="space-y-4">
+          <SyncProfileCard
+            syncCode={syncCode}
+            syncSettings={syncSettings}
+            resolvedApiBaseUrl={resolvedApiBaseUrl}
+            onChangeSyncSettings={onChangeSyncSettings}
+            onCheckRemoteProfile={onCheckRemoteProfile}
+            onSwitchSyncCode={onSwitchSyncCode}
+            onCreateFreshProfile={onCreateFreshProfile}
+          />
+
           <section className="card-elevated rounded-2xl p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-[#F4F4F5]">Синхронизация</h3>
@@ -538,45 +546,6 @@ export function LibraryView({
               <RefreshCw size={15} strokeWidth={1.75} className={syncState.status === 'syncing' ? 'animate-spin' : ''} aria-hidden="true" />
               Синхронизировать сейчас
             </button>
-          </section>
-
-          <section className="card-elevated rounded-2xl p-4">
-            <form onSubmit={handleSaveSettings} className="space-y-3">
-              <h3 className="text-sm font-semibold text-[#F4F4F5]">Подключение к серверу</h3>
-              <div className="space-y-1">
-                <label htmlFor="settings-api-url" className="block text-xs font-medium text-[#A1A1AA]">Адрес API</label>
-                <input
-                  id="settings-api-url"
-                  type="url"
-                  value={apiBaseUrlInput}
-                  onChange={(e) => setApiBaseUrlInput(e.target.value)}
-                  placeholder={resolvedApiBaseUrl || 'http://localhost:3010'}
-                  className="card-inset w-full min-h-[44px] px-3 rounded-xl text-base text-[#F4F4F5] placeholder:text-[#A1A1AA] focus:outline-none focus:border-[#EF4444]"
-                />
-                <p className="text-[11px] text-[#A1A1AA]">Пустое поле — автоматический выбор ({resolvedApiBaseUrl}).</p>
-              </div>
-              <div className="space-y-1">
-                <label htmlFor="settings-api-key" className="block text-xs font-medium text-[#A1A1AA]">Ключ доступа (необязательно)</label>
-                <input
-                  id="settings-api-key"
-                  type="password"
-                  value={apiKeyInput}
-                  onChange={(e) => setApiKeyInput(e.target.value)}
-                  placeholder="Необязательный ключ TRECKER_API_KEY"
-                  autoComplete="off"
-                  className="card-inset w-full min-h-[44px] px-3 rounded-xl text-base text-[#F4F4F5] placeholder:text-[#A1A1AA] focus:outline-none focus:border-[#EF4444]"
-                />
-                <p className="text-[11px] text-[#A1A1AA]">
-                  По умолчанию сервер открыт без экрана входа и пароля. Ключ нужен, только если на сервере задана переменная окружения.
-                </p>
-              </div>
-              {settingsSavedMsg && (
-                <div className="card-inset text-xs text-[#F4F4F5] rounded-xl px-3 py-2">{settingsSavedMsg}</div>
-              )}
-              <button type="submit" className="btn-tactile-primary w-full min-h-[44px] rounded-xl text-xs font-semibold">
-                Сохранить параметры
-              </button>
-            </form>
           </section>
 
           <section className="card-elevated rounded-2xl p-4 space-y-3">

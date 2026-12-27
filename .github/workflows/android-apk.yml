@@ -91,6 +91,9 @@ jobs:
       - name: Sync web assets with Android project
         run: npx cap sync android
 
+      - name: Polish Android theme, manifest and launcher icons
+        run: node scripts/configure-android-project.mjs android
+
       - name: Configure Android release signing in Gradle
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -172,7 +175,8 @@ jobs:
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
             gh release upload "${GITHUB_REF_NAME}" "${APK_FILE}" --clobber
           else
+            RELEASE_NOTES="Трекер ${GITHUB_REF_NAME}: релизная подписанная сборка Android APK. Цель периода на мышцы, изолированная синхронизация по коду профиля и нативная доработка интерфейса."
             gh release create "${GITHUB_REF_NAME}" "${APK_FILE}" \
               --title "Трекер ${GITHUB_REF_NAME}" \
-              --generate-notes
+              --notes "${RELEASE_NOTES}"
           fi

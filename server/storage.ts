@@ -1,6 +1,31 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import type { TreckerDatabaseSnapshot } from '../shared/types.js';
+import type {
+  TrainingFocusGoal,
+  TreckerDatabaseSnapshot,
+} from '../shared/types.js';
+
+const SYNC_CODE_PATTERN =
+  /^(?:[A-Z0-9]{2,6}(?:-[A-Z0-9]{2,8}){1,3}|[A-Z0-9]{6,24})$/;
+
+export function normalizeAndValidateSyncCode(raw: string): string | null {
+  if (typeof raw !== 'string') {
+    return null;
+  }
+  const normalized = raw.trim().toUpperCase();
+  if (normalized.length === 0) {
+    return null;
+  }
+  if (
+    normalized.includes('.') ||
+    normalized.includes('/') ||
+    normalized.includes('\\') ||
+    /\s/.test(normalized)
+  ) {
+    return null;
+  }
+  return SYNC_CODE_PATTERN.test(normalized) ? normalized : null;
+}
 
 export function createEmptySnapshot(): TreckerDatabaseSnapshot {
   return {
@@ -31,12 +56,56 @@ function delay(ms: number): Promise<void> {
   });
 }
 
+function normalizeFocusGoal(raw: unknown): TrainingFocusGoal | undefined {
+  if (!isPlainObject(raw)) {
+    return undefined;
+  }
+  if (
+    typeof raw.target !== 'string' ||
+    raw.target.trim().length === 0 ||
+    typeof raw.startedAt !== 'string' ||
+    raw.startedAt.trim().length === 0 ||
+    typeof raw.updatedAt !== 'string' ||
+    raw.updatedAt.trim().length === 0
+  ) {
+    return undefined;
+  }
+  const periodWeeks =
+    raw.periodWeeks === null ||
+    (typeof raw.periodWeeks === 'number' &&
+      Number.isFinite(raw.periodWeeks) &&
+      raw.periodWeeks > 0)
+      ? raw.periodWeeks
+      : null;
+
+  const result: TrainingFocusGoal = {
+    target: raw.target as TrainingFocusGoal['target'],
+    periodWeeks,
+    startedAt: raw.startedAt,
+    updatedAt: raw.updatedAt,
+  };
+
+  if (raw.endsAt === null || typeof raw.endsAt === 'string') {
+    result.endsAt = raw.endsAt;
+  }
+  if (
+    typeof raw.weeklySetTarget === 'number' &&
+    Number.isFinite(raw.weeklySetTarget) &&
+    raw.weeklySetTarget > 0
+  ) {
+    result.weeklySetTarget = raw.weeklySetTarget;
+  }
+
+  return result;
+}
+
 function normalizeSnapshot(raw: unknown): TreckerDatabaseSnapshot {
   if (!isPlainObject(raw)) {
     throw new Error('Ошибка чтения базы данных: ожидался JSON-объект.');
   }
 
   const fallback = createEmptySnapshot();
+  const focusGoal = normalizeFocusGoal(raw.focusGoal);
 
   return {
     version:
@@ -59,12 +128,13 @@ function normalizeSnapshot(raw: unknown): TreckerDatabaseSnapshot {
     sleepEntries: Array.isArray(raw.sleepEntries)
       ? (raw.sleepEntries as TreckerDatabaseSnapshot['sleepEntries'])
       : fallback.sleepEntries,
+    ...(focusGoal ? { focusGoal } : {}),
   };
 }
 
 export class JsonStorageRepository {
   public readonly filePath: string;
-  private queue: Promise<unknown> = Promise.resolve();
+  private readonly queues = new Map<string, Promise<unknown>>();
 
   constructor(
     filePath: string = path.resolve(process.cwd(), 'data/runtime/trecker-db.json'),
@@ -72,21 +142,38 @@ export class JsonStorageRepository {
     this.filePath = path.resolve(filePath);
   }
 
-  private runExclusive<T>(task: () => Promise<T>): Promise<T> {
-    const operation = this.queue.then(task, task);
-    this.queue = operation.catch(() => undefined);
+  public resolveTargetPath(syncCode?: string): string {
+    if (!syncCode) {
+      return this.filePath;
+    }
+    const normalized = normalizeAndValidateSyncCode(syncCode);
+    if (!normalized) {
+      throw new Error(
+        'Некорректный код синхронизации. Используй формат TRK-XXXX-XXXX.',
+      );
+    }
+    return path.join(path.dirname(this.filePath), 'profiles', `${normalized}.json`);
+  }
+
+  private runExclusive<T>(targetPath: string, task: () => Promise<T>): Promise<T> {
+    const prev = this.queues.get(targetPath) ?? Promise.resolve();
+    const operation = prev.then(task, task);
+    this.queues.set(
+      targetPath,
+      operation.catch(() => undefined),
+    );
     return operation;
   }
 
-  private async ensureParentDir(): Promise<void> {
-    await fs.mkdir(path.dirname(this.filePath), { recursive: true });
+  private async ensureParentDir(targetPath: string): Promise<void> {
+    await fs.mkdir(path.dirname(targetPath), { recursive: true });
   }
 
-  private async readUnlocked(): Promise<TreckerDatabaseSnapshot> {
-    await this.ensureParentDir();
+  private async readUnlocked(targetPath: string): Promise<TreckerDatabaseSnapshot> {
+    await this.ensureParentDir(targetPath);
 
     try {
-      const content = await fs.readFile(this.filePath, 'utf-8');
+      const content = await fs.readFile(targetPath, 'utf-8');
       const parsed: unknown = JSON.parse(content);
       return normalizeSnapshot(parsed);
     } catch (error) {
@@ -98,13 +185,13 @@ export class JsonStorageRepository {
     }
   }
 
-  private async renameWithRetry(tmpPath: string): Promise<void> {
+  private async renameWithRetry(tmpPath: string, targetPath: string): Promise<void> {
     const maxAttempts = 6;
     let lastError: unknown;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       try {
-        await fs.rename(tmpPath, this.filePath);
+        await fs.rename(tmpPath, targetPath);
         return;
       } catch (error) {
         lastError = error;
@@ -118,28 +205,35 @@ export class JsonStorageRepository {
     throw lastError;
   }
 
-  private async writeUnlocked(snapshot: TreckerDatabaseSnapshot): Promise<void> {
-    await this.ensureParentDir();
+  private async writeUnlocked(
+    targetPath: string,
+    snapshot: TreckerDatabaseSnapshot,
+  ): Promise<void> {
+    await this.ensureParentDir(targetPath);
 
     const suffix = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}`;
-    const tmpPath = `${this.filePath}.${suffix}.tmp`;
+    const tmpPath = `${targetPath}.${suffix}.tmp`;
     const serialized = `${JSON.stringify(snapshot, null, 2)}\n`;
 
     try {
       await fs.writeFile(tmpPath, serialized, 'utf-8');
-      await this.renameWithRetry(tmpPath);
+      await this.renameWithRetry(tmpPath, targetPath);
     } catch (error) {
       await fs.unlink(tmpPath).catch(() => undefined);
       throw error;
     }
   }
 
-  public read(): Promise<TreckerDatabaseSnapshot> {
-    return this.runExclusive(() => this.readUnlocked());
+  public read(syncCode?: string): Promise<TreckerDatabaseSnapshot> {
+    const targetPath = this.resolveTargetPath(syncCode);
+    return this.runExclusive(targetPath, () => this.readUnlocked(targetPath));
   }
 
-  public write(snapshot: TreckerDatabaseSnapshot): Promise<void> {
-    return this.runExclusive(() => this.writeUnlocked(snapshot));
+  public write(snapshot: TreckerDatabaseSnapshot, syncCode?: string): Promise<void> {
+    const targetPath = this.resolveTargetPath(syncCode);
+    return this.runExclusive(targetPath, () =>
+      this.writeUnlocked(targetPath, snapshot),
+    );
   }
 
   public update<T>(
@@ -148,12 +242,30 @@ export class JsonStorageRepository {
     ) =>
       | { next: TreckerDatabaseSnapshot; result: T }
       | Promise<{ next: TreckerDatabaseSnapshot; result: T }>,
+    syncCode?: string,
   ): Promise<T> {
-    return this.runExclusive(async () => {
-      const current = await this.readUnlocked();
+    const targetPath = this.resolveTargetPath(syncCode);
+    return this.runExclusive(targetPath, async () => {
+      const current = await this.readUnlocked(targetPath);
       const { next, result } = await mutator(current);
-      await this.writeUnlocked(next);
+      await this.writeUnlocked(targetPath, next);
       return result;
+    });
+  }
+
+  public checkProfile(
+    syncCode: string,
+  ): Promise<{ exists: boolean; workoutsCount: number }> {
+    const targetPath = this.resolveTargetPath(syncCode);
+    return this.runExclusive(targetPath, async () => {
+      try {
+        await fs.access(targetPath);
+      } catch {
+        return { exists: false, workoutsCount: 0 };
+      }
+      const snapshot = await this.readUnlocked(targetPath);
+      const workoutsCount = snapshot.workouts.filter((w) => !w.deletedAt).length;
+      return { exists: true, workoutsCount };
     });
   }
 }

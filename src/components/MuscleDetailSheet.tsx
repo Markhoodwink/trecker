@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Moon, Play, X } from 'lucide-react';
+import { Moon, Play, Target, X } from 'lucide-react';
 import type {
   MuscleAnalysis,
   MuscleGroup,
@@ -17,6 +17,8 @@ import {
 export interface MuscleDetailSheetProps {
   analysis: MuscleAnalysis | null;
   recommendedTemplates?: RankedMuscleTemplate[];
+  isInFocus?: boolean;
+  onSetFocusMuscle?: (muscle: MuscleGroup) => void;
   onStartTemplate?: (template: WorkoutTemplate) => void;
   onOpenWorkoutsForMuscle?: (muscle: MuscleGroup) => void;
   onClose: () => void;
@@ -103,6 +105,8 @@ function StatsColumn({ title, stats }: { title: string; stats: MuscleWindowStats
 export function MuscleDetailSheet({
   analysis,
   recommendedTemplates = [],
+  isInFocus = false,
+  onSetFocusMuscle,
   onStartTemplate,
   onOpenWorkoutsForMuscle,
   onClose,
@@ -151,12 +155,20 @@ export function MuscleDetailSheet({
                 aria-hidden="true"
               />
               <div className="min-w-0">
-                <h2
-                  id="muscle-detail-title"
-                  className="text-base font-semibold text-[#F4F4F5] truncate"
-                >
-                  {analysis.labelRu}
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2
+                    id="muscle-detail-title"
+                    className="text-base font-semibold text-[#F4F4F5] truncate"
+                  >
+                    {analysis.labelRu}
+                  </h2>
+                  {isInFocus && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#7F1D1D]/35 border border-[#EF4444]/60 px-2 py-0.5 text-[10px] font-semibold text-[#F4F4F5] shrink-0 whitespace-nowrap">
+                      <Target size={10} strokeWidth={2.2} aria-hidden="true" />
+                      В фокусе периода
+                    </span>
+                  )}
+                </div>
                 <div className="text-xs text-[#A1A1AA] flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
                   <span className={getStatusTextClass(analysis.status)}>
                     {analysis.statusLabelRu}
@@ -308,8 +320,20 @@ export function MuscleDetailSheet({
         </div>
 
         {/* Быстрый переход к тренировке */}
-        {(onStartTemplate || onOpenWorkoutsForMuscle) && (
-          <div className="border-t border-[#26262F] bg-[#15151A] px-4 py-3 safe-bottom shrink-0">
+        {(onStartTemplate || onOpenWorkoutsForMuscle || onSetFocusMuscle) && (
+          <div className="border-t border-[#26262F] bg-[#15151A] px-4 py-3 safe-bottom shrink-0 space-y-2">
+            {onSetFocusMuscle && (
+              <button
+                type="button"
+                onClick={() => onSetFocusMuscle(analysis.muscle)}
+                className="btn-tactile-secondary flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold text-[#F4F4F5]"
+              >
+                <Target size={15} strokeWidth={1.85} className="text-[#EF4444]" aria-hidden="true" />
+                <span>
+                  {isInFocus ? 'Изменить цель периода' : 'Сделать акцентом периода'}
+                </span>
+              </button>
+            )}
             {recommendedTemplates[0] && onStartTemplate ? (
               <button
                 type="button"

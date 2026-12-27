@@ -383,6 +383,31 @@ export interface SmartOverviewSummary {
   sleep: SleepRecoverySummary;
 }
 
+export const SYNC_CODE_HEADER = 'X-Sync-Code';
+
+export type FocusTargetId =
+  | 'maintenance'
+  | 'legs'
+  | 'upper_push'
+  | 'upper_pull'
+  | 'arms'
+  | MuscleGroup;
+
+export interface TrainingFocusGoal {
+  target: FocusTargetId;
+  periodWeeks: number | null;
+  startedAt: string;
+  endsAt?: string | null;
+  weeklySetTarget?: number;
+  updatedAt: string;
+}
+
+export interface ProfileCheckResponse {
+  ok: true;
+  exists: boolean;
+  workoutsCount: number;
+}
+
 export interface TreckerDatabaseSnapshot {
   version: number;
   updatedAt: string;
@@ -390,6 +415,7 @@ export interface TreckerDatabaseSnapshot {
   customExercises: CustomExercise[];
   templates: WorkoutTemplate[];
   sleepEntries: SleepEntry[];
+  focusGoal?: TrainingFocusGoal;
 }
 
 export interface SyncPushPayload {
@@ -397,6 +423,7 @@ export interface SyncPushPayload {
   customExercises?: CustomExercise[];
   templates?: WorkoutTemplate[];
   sleepEntries?: SleepEntry[];
+  focusGoal?: TrainingFocusGoal;
 }
 
 export interface SyncPushResponse {
@@ -406,6 +433,7 @@ export interface SyncPushResponse {
     customExercises: number;
     templates: number;
     sleepEntries: number;
+    focusGoal?: number;
   };
   snapshot: TreckerDatabaseSnapshot;
 }
@@ -433,6 +461,7 @@ export interface PendingMutations {
   customExercises: CustomExercise[];
   templates: WorkoutTemplate[];
   sleepEntries: SleepEntry[];
+  focusGoal?: TrainingFocusGoal;
 }
 
 export interface ExercisePerformanceHint {

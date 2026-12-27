@@ -7,16 +7,20 @@ import {
   History,
   WifiOff,
 } from 'lucide-react';
-import type {
-  ActiveWorkoutDraft,
-  CustomExercise,
-  SleepEntry,
-  SyncRuntimeState,
-  SyncSettings,
-  TreckerDatabaseSnapshot,
-  WorkoutExerciseLog,
-  WorkoutSession,
-  WorkoutTemplate,
+import { App as CapacitorApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
+import {
+  SYNC_CODE_HEADER,
+  type ActiveWorkoutDraft,
+  type CustomExercise,
+  type SleepEntry,
+  type SyncRuntimeState,
+  type SyncSettings,
+  type TrainingFocusGoal,
+  type TreckerDatabaseSnapshot,
+  type WorkoutExerciseLog,
+  type WorkoutSession,
+  type WorkoutTemplate,
 } from '../shared/types';
 import { getAllExercises } from './data/exercises';
 import {
@@ -27,18 +31,24 @@ import {
 import { generateId } from './lib/format';
 import {
   buildEffectiveApiUrl,
+  checkRemoteProfile,
   countPendingMutations,
+  createFreshProfile,
+  enqueueFocusGoal,
   enqueueMutation,
+  isValidSyncCode,
   loadActiveDraft,
   loadLastSyncedAt,
   loadLocalSnapshot,
   loadPendingMutations,
+  loadSyncCode,
   loadSyncSettings,
   mergeSnapshots,
   resolveDefaultApiBaseUrl,
   saveActiveDraft,
   saveLocalSnapshot,
   saveSyncSettings,
+  switchSyncCode,
   syncWithServer,
 } from './lib/syncClient';
 import { OverviewView } from './components/OverviewView';
@@ -70,6 +80,7 @@ export default function App() {
   const [syncSettings, setSyncSettingsState] = useState<SyncSettings>(() =>
     loadSyncSettings(),
   );
+  const [syncCode, setSyncCode] = useState<string>(() => loadSyncCode());
   const [syncState, setSyncState] = useState<SyncRuntimeState>(() => ({
     status:
       typeof navigator !== 'undefined' && navigator.onLine === false
@@ -84,6 +95,10 @@ export default function App() {
   const syncInFlightRef = useRef(false);
   const settingsRef = useRef(syncSettings);
   settingsRef.current = syncSettings;
+  const syncCodeRef = useRef(syncCode);
+  syncCodeRef.current = syncCode;
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
 
   const resolvedApiBaseUrl = useMemo(() => resolveDefaultApiBaseUrl(), []);
 
@@ -144,7 +159,10 @@ export default function App() {
     }));
 
     try {
-      const result = await syncWithServer({ settings: settingsToUse });
+      const result = await syncWithServer({
+        settings: settingsToUse,
+        syncCode: syncCodeRef.current,
+      });
       setSnapshot(result.snapshot);
       setSyncState({
         status: result.offline
@@ -195,6 +213,42 @@ export default function App() {
       }
     };
   }, [performSync]);
+
+  // Нативная кнопка «Назад» на Android (закрывает модалку -> возврат на Обзор -> выход)
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) {
+      return;
+    }
+
+    let disposed = false;
+    let removeListener: (() => Promise<void>) | null = null;
+
+    void CapacitorApp.addListener('backButton', () => {
+      const openDialog = document.querySelector('[role="dialog"]');
+      if (openDialog) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        return;
+      }
+      if (activeTabRef.current !== 'overview') {
+        setActiveTab('overview');
+        return;
+      }
+      void CapacitorApp.exitApp();
+    }).then((handle) => {
+      if (disposed) {
+        void handle.remove();
+      } else {
+        removeListener = () => handle.remove();
+      }
+    });
+
+    return () => {
+      disposed = true;
+      if (removeListener) {
+        void removeListener();
+      }
+    };
+  }, []);
 
   const handleChangeDraft = useCallback((draft: ActiveWorkoutDraft | null) => {
     setActiveDraftState(draft);
@@ -434,6 +488,87 @@ export default function App() {
     [snapshot.templates, upsertSnapshotEntity],
   );
 
+  const handleUpdateFocusGoal = useCallback(
+    (goal: TrainingFocusGoal) => {
+      setSnapshot((prev) => {
+        const nextSnapshot: TreckerDatabaseSnapshot = {
+          ...prev,
+          updatedAt: goal.updatedAt,
+          focusGoal: goal,
+        };
+        saveLocalSnapshot(nextSnapshot);
+        return nextSnapshot;
+      });
+      const pending = enqueueFocusGoal(goal);
+      setSyncState((prev) => ({
+        ...prev,
+        pendingCount: countPendingMutations(pending),
+      }));
+      scheduleSync();
+    },
+    [scheduleSync],
+  );
+
+  const handleCheckRemoteProfile = useCallback((code: string) => {
+    return checkRemoteProfile(code, { settings: settingsRef.current });
+  }, []);
+
+  const handleSwitchSyncCode = useCallback(
+    async (code: string, mode: 'replace' | 'merge') => {
+      if (pushTimerRef.current !== null) {
+        window.clearTimeout(pushTimerRef.current);
+        pushTimerRef.current = null;
+      }
+      syncInFlightRef.current = true;
+      setSyncState((prev) => ({ ...prev, status: 'syncing', lastError: null }));
+
+      try {
+        const result = await switchSyncCode(code, mode, {
+          settings: settingsRef.current,
+        });
+        setSyncCode(result.syncCode);
+        syncCodeRef.current = result.syncCode;
+        setSnapshot(result.snapshot);
+        if (mode === 'replace') {
+          setActiveDraftState(null);
+        }
+        setSyncState({
+          status: result.offline
+            ? 'offline'
+            : result.ok
+              ? 'synced'
+              : 'error',
+          pendingCount: result.pendingCount,
+          lastSyncedAt: result.lastSyncedAt,
+          lastError: result.error,
+        });
+        return { ok: result.ok, error: result.error };
+      } finally {
+        syncInFlightRef.current = false;
+      }
+    },
+    [],
+  );
+
+  const handleCreateFreshProfile = useCallback(() => {
+    if (pushTimerRef.current !== null) {
+      window.clearTimeout(pushTimerRef.current);
+      pushTimerRef.current = null;
+    }
+    const fresh = createFreshProfile();
+    setSyncCode(fresh.syncCode);
+    syncCodeRef.current = fresh.syncCode;
+    setSnapshot(fresh.snapshot);
+    setActiveDraftState(null);
+    setSyncState((prev) => ({
+      ...prev,
+      status: 'idle',
+      pendingCount: 0,
+      lastSyncedAt: null,
+      lastError: null,
+    }));
+  }, []);
+
   const handleChangeSyncSettings = useCallback(
     (settings: SyncSettings) => {
       setSyncSettingsState(settings);
@@ -472,6 +607,7 @@ export default function App() {
                   ? incoming.templates
                   : snapshot.templates.filter((t) => t.isBuiltIn),
               sleepEntries: incoming.sleepEntries ?? [],
+              ...(incoming.focusGoal ? { focusGoal: incoming.focusGoal } : {}),
             }
           : mergeSnapshots(snapshot, incoming);
 
@@ -491,6 +627,9 @@ export default function App() {
       for (const s of incoming.sleepEntries ?? []) {
         latestPending = enqueueMutation('sleepEntries', s);
       }
+      if (incoming.focusGoal) {
+        latestPending = enqueueFocusGoal(incoming.focusGoal);
+      }
       setSyncState((prev) => ({
         ...prev,
         pendingCount: countPendingMutations(latestPending),
@@ -502,6 +641,9 @@ export default function App() {
         };
         if (settingsRef.current.apiKey.trim()) {
           headers['X-API-Key'] = settingsRef.current.apiKey.trim();
+        }
+        if (isValidSyncCode(syncCodeRef.current)) {
+          headers[SYNC_CODE_HEADER] = syncCodeRef.current;
         }
         void fetch(buildEffectiveApiUrl(settingsRef.current, '/api/import'), {
           method: 'POST',
@@ -596,7 +738,9 @@ export default function App() {
             weeklyMetrics={weeklyMetrics}
             templates={visibleTemplates}
             allExercises={allExercises}
+            workouts={visibleWorkouts}
             sleepEntries={visibleSleepEntries}
+            focusGoal={snapshot.focusGoal}
             hasActiveDraft={activeDraft !== null}
             onStartFromTemplate={handleStartFromTemplate}
             onStartEmptyWorkout={handleStartEmptyWorkout}
@@ -604,6 +748,7 @@ export default function App() {
             onOpenWorkouts={() => setActiveTab('workout')}
             onSaveSleepEntries={handleSaveSleepEntries}
             onDeleteSleepEntry={handleDeleteSleepEntry}
+            onUpdateFocusGoal={handleUpdateFocusGoal}
           />
         )}
 
@@ -617,6 +762,8 @@ export default function App() {
             allExercises={allExercises}
             templates={visibleTemplates}
             workouts={visibleWorkouts}
+            focusGoal={snapshot.focusGoal}
+            muscles={overview.muscles}
             onCreateCustomExercise={() => setActiveTab('library')}
             onOpenOverview={() => setActiveTab('overview')}
           />
@@ -637,6 +784,7 @@ export default function App() {
             customExercises={visibleCustomExercises}
             templates={visibleTemplates}
             workouts={visibleWorkouts}
+            syncCode={syncCode}
             syncSettings={syncSettings}
             syncState={syncState}
             resolvedApiBaseUrl={resolvedApiBaseUrl}
@@ -646,6 +794,9 @@ export default function App() {
             onDeleteTemplate={handleDeleteTemplate}
             onStartFromTemplate={handleStartFromTemplate}
             onChangeSyncSettings={handleChangeSyncSettings}
+            onCheckRemoteProfile={handleCheckRemoteProfile}
+            onSwitchSyncCode={handleSwitchSyncCode}
+            onCreateFreshProfile={handleCreateFreshProfile}
             onSyncNow={() => void performSync()}
             onExportBackup={handleExportBackup}
             onImportBackup={handleImportBackup}

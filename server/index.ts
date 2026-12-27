@@ -10,12 +10,17 @@ import express, {
   type Request,
   type Response,
 } from 'express';
-import type {
-  HealthResponse,
-  SyncPushResponse,
-  TreckerDatabaseSnapshot,
+import {
+  SYNC_CODE_HEADER,
+  type HealthResponse,
+  type ProfileCheckResponse,
+  type SyncPushResponse,
+  type TreckerDatabaseSnapshot,
 } from '../shared/types.js';
-import { JsonStorageRepository } from './storage.js';
+import {
+  JsonStorageRepository,
+  normalizeAndValidateSyncCode,
+} from './storage.js';
 import {
   isValidSnapshot,
   mergeDatabaseWithPayload,
@@ -51,7 +56,7 @@ function readPackageVersion(): string {
   } catch {
     // Используем значение по умолчанию
   }
-  return '1.3.1';
+  return '1.4.0';
 }
 
 function safeEquals(left: string, right: string): boolean {
@@ -84,6 +89,37 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function resolveRequestSyncCode(
+  req: Request,
+  allowQuery = false,
+): { ok: true; syncCode?: string } | { ok: false; error: string } {
+  const headerValue = req.header(SYNC_CODE_HEADER);
+  let raw: string | undefined;
+
+  if (typeof headerValue === 'string' && headerValue.trim().length > 0) {
+    raw = headerValue;
+  } else if (allowQuery && typeof req.query.syncCode === 'string') {
+    const queryVal = req.query.syncCode;
+    if (queryVal.trim().length > 0) {
+      raw = queryVal;
+    }
+  }
+
+  if (raw === undefined) {
+    return { ok: true, syncCode: undefined };
+  }
+
+  const normalized = normalizeAndValidateSyncCode(raw);
+  if (!normalized) {
+    return {
+      ok: false,
+      error: 'Некорректный код синхронизации. Используй формат TRK-XXXX-XXXX.',
+    };
+  }
+
+  return { ok: true, syncCode: normalized };
+}
+
 function asyncHandler(
   handler: (req: Request, res: Response, next: NextFunction) => Promise<void>,
 ) {
@@ -102,7 +138,7 @@ export function createApp(options: CreateAppOptions = {}): CreateAppResult {
   app.use(
     cors({
       origin: true,
-      allowedHeaders: ['Content-Type', 'X-API-Key', 'Authorization'],
+      allowedHeaders: ['Content-Type', 'X-API-Key', 'Authorization', SYNC_CODE_HEADER],
     }),
   );
   app.use(express.json({ limit: '10mb' }));
@@ -151,9 +187,39 @@ export function createApp(options: CreateAppOptions = {}): CreateAppResult {
   });
 
   app.get(
+    '/api/profile/check',
+    asyncHandler(async (req, res) => {
+      const codeRes = resolveRequestSyncCode(req, true);
+      if (!codeRes.ok) {
+        res.status(400).json({ ok: false, error: codeRes.error });
+        return;
+      }
+      if (!codeRes.syncCode) {
+        res.status(400).json({
+          ok: false,
+          error: 'Не передан код синхронизации в заголовке X-Sync-Code.',
+        });
+        return;
+      }
+      const status = await repo.checkProfile(codeRes.syncCode);
+      const body: ProfileCheckResponse = {
+        ok: true,
+        exists: status.exists,
+        workoutsCount: status.workoutsCount,
+      };
+      res.json(body);
+    }),
+  );
+
+  app.get(
     '/api/sync/bootstrap',
-    asyncHandler(async (_req, res) => {
-      const snapshot = await repo.read();
+    asyncHandler(async (req, res) => {
+      const codeRes = resolveRequestSyncCode(req, false);
+      if (!codeRes.ok) {
+        res.status(400).json({ ok: false, error: codeRes.error });
+        return;
+      }
+      const snapshot = await repo.read(codeRes.syncCode);
       res.json(snapshot);
     }),
   );
@@ -161,6 +227,12 @@ export function createApp(options: CreateAppOptions = {}): CreateAppResult {
   app.post(
     '/api/sync/push',
     asyncHandler(async (req, res) => {
+      const codeRes = resolveRequestSyncCode(req, false);
+      if (!codeRes.ok) {
+        res.status(400).json({ ok: false, error: codeRes.error });
+        return;
+      }
+
       const validation = validateSyncPayload(req.body);
       if (!validation.ok) {
         res.status(400).json({ ok: false, error: validation.error });
@@ -177,7 +249,7 @@ export function createApp(options: CreateAppOptions = {}): CreateAppResult {
             snapshot: next,
           },
         };
-      });
+      }, codeRes.syncCode);
 
       res.json(response);
     }),
@@ -185,8 +257,13 @@ export function createApp(options: CreateAppOptions = {}): CreateAppResult {
 
   app.get(
     '/api/export',
-    asyncHandler(async (_req, res) => {
-      const snapshot = await repo.read();
+    asyncHandler(async (req, res) => {
+      const codeRes = resolveRequestSyncCode(req, true);
+      if (!codeRes.ok) {
+        res.status(400).json({ ok: false, error: codeRes.error });
+        return;
+      }
+      const snapshot = await repo.read(codeRes.syncCode);
       res.setHeader(
         'Content-Disposition',
         'attachment; filename="trecker-backup.json"',
@@ -198,6 +275,12 @@ export function createApp(options: CreateAppOptions = {}): CreateAppResult {
   app.post(
     '/api/import',
     asyncHandler(async (req, res) => {
+      const codeRes = resolveRequestSyncCode(req, false);
+      if (!codeRes.ok) {
+        res.status(400).json({ ok: false, error: codeRes.error });
+        return;
+      }
+
       const body: unknown = req.body;
       let mode: 'merge' | 'replace' = 'merge';
       let candidate: unknown = body;
@@ -231,6 +314,7 @@ export function createApp(options: CreateAppOptions = {}): CreateAppResult {
         customExercises: candidate.customExercises,
         templates: candidate.templates,
         sleepEntries: candidate.sleepEntries,
+        ...(candidate.focusGoal ? { focusGoal: candidate.focusGoal } : {}),
       };
 
       const saved = await repo.update<TreckerDatabaseSnapshot>((current) => {
@@ -246,12 +330,15 @@ export function createApp(options: CreateAppOptions = {}): CreateAppResult {
           customExercises: normalizedIncoming.customExercises,
           templates: normalizedIncoming.templates,
           sleepEntries: normalizedIncoming.sleepEntries,
+          ...(normalizedIncoming.focusGoal
+            ? { focusGoal: normalizedIncoming.focusGoal }
+            : {}),
         });
         return {
           next,
           result: next,
         };
-      });
+      }, codeRes.syncCode);
 
       res.json({ ok: true, snapshot: saved });
     }),

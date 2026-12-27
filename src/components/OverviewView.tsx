@@ -1,18 +1,27 @@
 import { useId, useMemo, useState } from 'react';
-import { Dumbbell, Plus, Zap } from 'lucide-react';
+import { Dumbbell, Plus, Target, Zap } from 'lucide-react';
 import {
   MUSCLE_LABELS_RU,
   type DailyWorkingSetsPoint,
   type ExerciseDefinition,
+  type FocusTargetId,
   type MuscleGroup,
   type SleepEntry,
   type SmartOverviewSummary,
+  type TrainingFocusGoal,
   type WeeklyOverviewMetrics,
+  type WorkoutSession,
   type WorkoutTemplate,
 } from '../../shared/types';
 import { getTemplatesForMuscle } from '../lib/analytics';
+import {
+  buildFocusAwareAdvice,
+  getFocusProgress,
+  isMuscleInFocus,
+} from '../lib/focusGoal';
 import { formatDurationMinRu, formatTonnageKg } from '../lib/format';
 import { BodyMap } from './BodyMap';
+import { FocusGoalModal } from './FocusGoalModal';
 import { HorizontalChipBar } from './HorizontalChipBar';
 import { MuscleDetailSheet } from './MuscleDetailSheet';
 import { MuscleStatusList } from './MuscleStatusList';
@@ -23,7 +32,9 @@ export interface OverviewViewProps {
   weeklyMetrics: WeeklyOverviewMetrics;
   templates: WorkoutTemplate[];
   allExercises: ExerciseDefinition[];
+  workouts: WorkoutSession[];
   sleepEntries: SleepEntry[];
+  focusGoal?: TrainingFocusGoal;
   hasActiveDraft: boolean;
   onStartFromTemplate: (template: WorkoutTemplate) => void;
   onStartEmptyWorkout: () => void;
@@ -31,6 +42,7 @@ export interface OverviewViewProps {
   onOpenWorkouts?: () => void;
   onSaveSleepEntries: (entries: SleepEntry[]) => void;
   onDeleteSleepEntry: (id: string) => void;
+  onUpdateFocusGoal: (goal: TrainingFocusGoal) => void;
 }
 
 const SLEEP_TARGET_MIN = 480;
@@ -234,7 +246,9 @@ export function OverviewView({
   weeklyMetrics,
   templates,
   allExercises,
+  workouts,
   sleepEntries,
+  focusGoal,
   hasActiveDraft,
   onStartFromTemplate,
   onStartEmptyWorkout,
@@ -242,9 +256,22 @@ export function OverviewView({
   onOpenWorkouts,
   onSaveSleepEntries,
   onDeleteSleepEntry,
+  onUpdateFocusGoal,
 }: OverviewViewProps) {
   const [selectedMuscle, setSelectedMuscle] = useState<MuscleGroup | null>(null);
   const [isSleepOpen, setIsSleepOpen] = useState<boolean>(false);
+  const [isFocusModalOpen, setIsFocusModalOpen] = useState<boolean>(false);
+  const [preselectedFocusTarget, setPreselectedFocusTarget] = useState<FocusTargetId | null>(null);
+
+  const focusProgress = useMemo(
+    () => getFocusProgress(focusGoal, workouts, allExercises),
+    [focusGoal, workouts, allExercises],
+  );
+
+  const focusAdvice = useMemo(
+    () => buildFocusAwareAdvice(overview.muscles, focusGoal, workouts, allExercises),
+    [overview.muscles, focusGoal, workouts, allExercises],
+  );
 
   const activeTemplates = useMemo(
     () => templates.filter((template) => !template.deletedAt),
@@ -378,6 +405,82 @@ export function OverviewView({
         </div>
       </div>
 
+      {/* Цель периода */}
+      <section className="card-elevated rounded-2xl px-3.5 py-3">
+        {!focusProgress.isActive ? (
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Target size={16} strokeWidth={1.85} className="text-[#A1A1AA] shrink-0" aria-hidden="true" />
+              <div className="text-xs sm:text-sm font-medium text-[#D4D4D8] truncate">
+                Цель периода · Поддержание
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setPreselectedFocusTarget(null);
+                setIsFocusModalOpen(true);
+              }}
+              className="btn-tactile-secondary min-h-[44px] px-3 rounded-xl text-xs font-semibold shrink-0 whitespace-nowrap"
+            >
+              Выбрать акцент
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Target size={15} strokeWidth={2} className="text-[#EF4444] shrink-0" aria-hidden="true" />
+                  <span className="text-sm font-semibold text-[#F4F4F5]">
+                    Акцент: {focusProgress.targetLabelRu}
+                  </span>
+                  {focusProgress.daysRemaining !== null && (
+                    <span
+                      className={`px-2 py-0.5 rounded-full border text-[11px] font-medium tabular-nums whitespace-nowrap ${
+                        focusProgress.isExpired
+                          ? 'bg-[#7F1D1D]/25 border-[#991B1B] text-[#EF4444]'
+                          : 'bg-[#1F1F27] border-[#2C2C36] text-[#D4D4D8]'
+                      }`}
+                    >
+                      {focusProgress.isExpired
+                        ? 'Период завершён'
+                        : `Осталось ${focusProgress.daysRemaining} дн.`}
+                    </span>
+                  )}
+                </div>
+                <div className="text-xs text-[#A1A1AA] tabular-nums">
+                  {focusProgress.workingSets7d} / {focusProgress.weeklyTarget} подх. за 7 дн.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPreselectedFocusTarget(null);
+                  setIsFocusModalOpen(true);
+                }}
+                className="btn-tactile-secondary min-h-[44px] px-3 rounded-xl text-xs font-semibold shrink-0 whitespace-nowrap"
+              >
+                Изменить
+              </button>
+            </div>
+            <div
+              className="h-2 rounded-full bg-[#24242C] overflow-hidden"
+              role="progressbar"
+              aria-label="Прогресс цели периода за 7 дней"
+              aria-valuenow={focusProgress.completionPct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div
+                className="h-full rounded-full bg-[#DC2626] transition-all duration-200"
+                style={{ width: `${focusProgress.completionPct}%` }}
+              />
+            </div>
+          </div>
+        )}
+      </section>
+
       {/* Интерактивная 3D-карта тела */}
       <BodyMap
         muscles={overview.muscles}
@@ -391,13 +494,13 @@ export function OverviewView({
           Что тренировать сегодня
         </h2>
         <p className="text-xs text-[#A1A1AA] leading-relaxed">
-          {overview.headlineRu}
+          {focusAdvice.headlineRu}
         </p>
 
-        {(overview.recommendedMuscles.length > 0 ||
-          overview.sparedMuscles.length > 0) && (
+        {(focusAdvice.recommendedMuscles.length > 0 ||
+          focusAdvice.sparedMuscles.length > 0) && (
           <div className="flex flex-wrap gap-2 pt-0.5">
-            {overview.recommendedMuscles.map((muscle) => (
+            {focusAdvice.recommendedMuscles.map((muscle) => (
               <button
                 key={`rec-${muscle}`}
                 type="button"
@@ -412,7 +515,7 @@ export function OverviewView({
                 <span>{MUSCLE_LABELS_RU[muscle]}</span>
               </button>
             ))}
-            {overview.sparedMuscles.map((muscle) => (
+            {focusAdvice.sparedMuscles.map((muscle) => (
               <button
                 key={`spare-${muscle}`}
                 type="button"
@@ -507,6 +610,12 @@ export function OverviewView({
       <MuscleDetailSheet
         analysis={selectedAnalysis}
         recommendedTemplates={recommendedTemplates}
+        isInFocus={selectedMuscle ? isMuscleInFocus(selectedMuscle, focusGoal) : false}
+        onSetFocusMuscle={(muscle) => {
+          setSelectedMuscle(null);
+          setPreselectedFocusTarget(muscle);
+          setIsFocusModalOpen(true);
+        }}
         onStartTemplate={(template) => {
           setSelectedMuscle(null);
           onStartFromTemplate(template);
@@ -520,6 +629,16 @@ export function OverviewView({
             : undefined
         }
         onClose={() => setSelectedMuscle(null)}
+      />
+      <FocusGoalModal
+        isOpen={isFocusModalOpen}
+        currentGoal={focusGoal}
+        preselectedTarget={preselectedFocusTarget}
+        onSave={onUpdateFocusGoal}
+        onClose={() => {
+          setIsFocusModalOpen(false);
+          setPreselectedFocusTarget(null);
+        }}
       />
       <SleepModal
         isOpen={isSleepOpen}

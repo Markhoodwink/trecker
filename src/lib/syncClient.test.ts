@@ -1,16 +1,25 @@
 import { describe, expect, it, vi } from 'vitest';
-import type {
-  TreckerDatabaseSnapshot,
-  WorkoutSession,
+import {
+  SYNC_CODE_HEADER,
+  type TrainingFocusGoal,
+  type TreckerDatabaseSnapshot,
+  type WorkoutSession,
 } from '../../shared/types';
 import {
+  checkRemoteProfile,
   countPendingMutations,
+  createFreshProfile,
   createInitialSnapshot,
+  enqueueFocusGoal,
   enqueueMutation,
+  generateSyncCode,
+  isValidSyncCode,
   loadLocalSnapshot,
   loadPendingMutations,
+  loadSyncCode,
   mergeSnapshots,
   saveLocalSnapshot,
+  switchSyncCode,
   syncWithServer,
   type StorageLike,
 } from './syncClient';
@@ -196,5 +205,108 @@ describe('syncClient', () => {
     expect(result.pendingCount).toBe(0);
     expect(countPendingMutations(loadPendingMutations(storage))).toBe(0);
     expect(result.lastSyncedAt).toBeTruthy();
+  });
+
+  it('генерирует и валидирует коды синхронизации TRK-XXXX-XXXX и отправляет X-Sync-Code', async () => {
+    const storage = createMemoryStorage();
+    const code = generateSyncCode();
+    expect(code).toMatch(/^TRK-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+    expect(isValidSyncCode(code)).toBe(true);
+    expect(isValidSyncCode('../evil')).toBe(false);
+    expect(isValidSyncCode('foo/bar')).toBe(false);
+    expect(isValidSyncCode('bad code')).toBe(false);
+
+    const loadedFirst = loadSyncCode(storage);
+    expect(isValidSyncCode(loadedFirst)).toBe(true);
+    expect(loadSyncCode(storage)).toBe(loadedFirst);
+
+    let sentCode = '';
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const headers = init?.headers as Record<string, string>;
+      sentCode = headers[SYNC_CODE_HEADER] ?? '';
+      return new Response(JSON.stringify(createInitialSnapshot()), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    await syncWithServer({
+      storage,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      settings: { apiBaseUrl: 'http://localhost:3010', apiKey: '' },
+    });
+    expect(sentCode).toBe(loadedFirst);
+  });
+
+  it('синхронизирует focusGoal по LWW и не смешивает очереди при switchSyncCode', async () => {
+    const storage = createMemoryStorage();
+    const goalOlder: TrainingFocusGoal = {
+      target: 'legs',
+      periodWeeks: 6,
+      startedAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-10T10:00:00.000Z',
+    };
+    const goalNewer: TrainingFocusGoal = {
+      target: 'back',
+      periodWeeks: 4,
+      startedAt: '2026-12-15T00:00:00.000Z',
+      updatedAt: '2026-12-20T10:00:00.000Z',
+    };
+
+    const merged = mergeSnapshots(
+      { ...createInitialSnapshot(), focusGoal: goalOlder },
+      { ...createInitialSnapshot(), focusGoal: goalNewer },
+    );
+    expect(merged.focusGoal?.target).toBe('back');
+
+    // В очереди профиля A есть несинхронизированная тренировка и цель
+    enqueueMutation('workouts', makeWorkout('wa-1', 'Только для A', '2026-12-27T10:00:00.000Z'), storage);
+    enqueueFocusGoal(goalOlder, storage);
+    expect(countPendingMutations(loadPendingMutations(storage))).toBe(2);
+
+    const checkFetch = vi.fn(async () =>
+      new Response(JSON.stringify({ ok: true, exists: true, workoutsCount: 3 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    const checkRes = await checkRemoteProfile('trk-bbbb-2222', {
+      storage,
+      fetchImpl: checkFetch as unknown as typeof fetch,
+      settings: { apiBaseUrl: 'http://localhost:3010', apiKey: '' },
+    });
+    expect(checkRes).toEqual({
+      ok: true,
+      exists: true,
+      workoutsCount: 3,
+      normalizedCode: 'TRK-BBBB-2222',
+    });
+
+    // Replace-переключение очищает очередь профиля A и подтягивает профиль B
+    let lastMethod = '';
+    const replaceFetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      lastMethod = init?.method ?? '';
+      return new Response(
+        JSON.stringify({
+          ...createInitialSnapshot(),
+          workouts: [makeWorkout('wb-1', 'Из B', '2026-12-27T11:00:00.000Z')],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+    const replaced = await switchSyncCode('TRK-BBBB-2222', 'replace', {
+      storage,
+      fetchImpl: replaceFetch as unknown as typeof fetch,
+      settings: { apiBaseUrl: 'http://localhost:3010', apiKey: '' },
+    });
+    expect(lastMethod).toBe('GET');
+    expect(replaced.syncCode).toBe('TRK-BBBB-2222');
+    expect(replaced.snapshot.workouts.map((w) => w.id)).toEqual(['wb-1']);
+    expect(replaced.pendingCount).toBe(0);
+
+    // Создание нового пустого профиля сбрасывает данные и генерирует новый код
+    const fresh = createFreshProfile({ storage });
+    expect(fresh.syncCode).not.toBe('TRK-BBBB-2222');
+    expect(fresh.snapshot.workouts).toEqual([]);
   });
 });

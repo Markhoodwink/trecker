@@ -341,4 +341,192 @@ describe('App shell', () => {
     });
     container.remove();
   });
+
+  it('выбор цели периода «Ноги» обновляет карточку на Обзоре, поднимает шаблон ног в Тренировке и возвращается к «Поддержание»', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    expect(container.textContent).toContain('Цель периода · Поддержание');
+
+    const pickFocusBtn = Array.from(container.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === 'Выбрать акцент',
+    ) as HTMLButtonElement;
+    expect(pickFocusBtn).toBeDefined();
+
+    await act(async () => {
+      pickFocusBtn.click();
+    });
+
+    const dialog = container.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+
+    const focusModeBtn = Array.from(dialog?.querySelectorAll('button') ?? []).find(
+      (btn) => btn.textContent?.trim() === 'Акцент на период',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      focusModeBtn.click();
+    });
+
+    const legsTargetBtn = Array.from(dialog?.querySelectorAll('button') ?? []).find(
+      (btn) => btn.textContent?.trim() === 'Ноги',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      legsTargetBtn.click();
+    });
+
+    const applyBtn = Array.from(dialog?.querySelectorAll('button') ?? []).find(
+      (btn) => btn.textContent?.trim() === 'Применить цель',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      applyBtn.click();
+    });
+
+    expect(container.textContent).toContain('Акцент: Ноги');
+    expect(container.textContent).toContain('Приоритет периода — ноги');
+
+    // Переходим на вкладку «Тренировка»: шаблон ног должен быть отмечен «Под цель» и быть первым
+    const workoutTab = Array.from(
+      container.querySelectorAll('nav[aria-label="Основная навигация"] button'),
+    ).find((btn) => btn.textContent?.trim() === 'Тренировка') as HTMLButtonElement;
+    await act(async () => {
+      workoutTab.click();
+    });
+
+    const firstTemplateCard = container.querySelector('article');
+    expect(firstTemplateCard?.textContent).toContain('Под цель');
+    expect(firstTemplateCard?.textContent?.toLowerCase()).toContain('ног');
+
+    // Возвращаемся на «Обзор» и сбрасываем обратно в «Поддержание»
+    const overviewTab = Array.from(
+      container.querySelectorAll('nav[aria-label="Основная навигация"] button'),
+    ).find((btn) => btn.textContent?.trim() === 'Обзор') as HTMLButtonElement;
+    await act(async () => {
+      overviewTab.click();
+    });
+
+    const editFocusBtn = Array.from(container.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === 'Изменить',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      editFocusBtn.click();
+    });
+
+    const dialog2 = container.querySelector('[role="dialog"]');
+    const maintBtn = Array.from(dialog2?.querySelectorAll('button') ?? []).find(
+      (btn) => btn.textContent?.trim() === 'Поддержание',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      maintBtn.click();
+    });
+    const applyBtn2 = Array.from(dialog2?.querySelectorAll('button') ?? []).find(
+      (btn) => btn.textContent?.trim() === 'Применить цель',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      applyBtn2.click();
+    });
+
+    expect(container.textContent).toContain('Цель периода · Поддержание');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('в «База → Настройки» показывает код профиля TRK-XXXX-XXXX и позволяет подключить другой код', async () => {
+    fetchMock.mockImplementation(async (url: string | URL | Request) => {
+      const target = String(url);
+      if (target.includes('/api/profile/check')) {
+        return new Response(
+          JSON.stringify({ ok: true, exists: true, workoutsCount: 2 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (target.includes('/api/sync/bootstrap')) {
+        return new Response(
+          JSON.stringify({
+            version: 1,
+            updatedAt: '2026-12-27T12:00:00.000Z',
+            workouts: [],
+            customExercises: [],
+            templates: [],
+            sleepEntries: [],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return Promise.reject(new TypeError('offline'));
+    });
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    const libraryTab = Array.from(
+      container.querySelectorAll('nav[aria-label="Основная навигация"] button'),
+    ).find((btn) => btn.textContent?.trim() === 'База') as HTMLButtonElement;
+    await act(async () => {
+      libraryTab.click();
+    });
+
+    const settingsTab = Array.from(container.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === 'Настройки',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      settingsTab.click();
+    });
+
+    const codeEl = container.querySelector('[data-testid="active-sync-code"]');
+    expect(codeEl?.textContent?.trim()).toMatch(
+      /^TRK-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/,
+    );
+
+    const input = container.querySelector(
+      '#switch-sync-code-input',
+    ) as HTMLInputElement;
+    expect(input).not.toBeNull();
+
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        'value',
+      )?.set;
+      setter?.call(input, 'TRK-NEWW-2233');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    const checkBtn = Array.from(container.querySelectorAll('button')).find((btn) =>
+      btn.textContent?.includes('Проверить и подключить'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      checkBtn.click();
+    });
+
+    expect(container.textContent).toContain('найден профиль (тренировок: 2)');
+
+    const loadBtn = Array.from(container.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === 'Загрузить профиль',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      loadBtn.click();
+    });
+
+    expect(
+      container.querySelector('[data-testid="active-sync-code"]')?.textContent?.trim(),
+    ).toBe('TRK-NEWW-2233');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });

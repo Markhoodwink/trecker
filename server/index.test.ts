@@ -5,14 +5,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import type {
-  CustomExercise,
-  HealthResponse,
-  SleepEntry,
-  SyncPushResponse,
-  TreckerDatabaseSnapshot,
-  WorkoutSession,
-  WorkoutTemplate,
+import {
+  SYNC_CODE_HEADER,
+  type CustomExercise,
+  type HealthResponse,
+  type ProfileCheckResponse,
+  type SleepEntry,
+  type SyncPushResponse,
+  type TrainingFocusGoal,
+  type TreckerDatabaseSnapshot,
+  type WorkoutSession,
+  type WorkoutTemplate,
 } from '../shared/types.js';
 import {
   createApp,
@@ -37,7 +40,7 @@ async function startTestServer(
     ...options,
     dbFilePath,
     distDir: path.join(tempDir, 'no-dist'),
-    version: options.version ?? '1.3.1',
+    version: options.version ?? '1.4.0',
   });
 
   const server: Server = await new Promise((resolve) => {
@@ -141,13 +144,13 @@ function makeSleep(id: string, date: string, durationMin: number, updatedAt: str
 
 describe('Trecker API server', () => {
   it('returns health check payload', async () => {
-    const srv = await startTestServer({ version: '1.3.1' });
+    const srv = await startTestServer({ version: '1.4.0' });
     const res = await fetch(`${srv.baseUrl}/api/health`);
     expect(res.status).toBe(200);
 
     const data = (await res.json()) as HealthResponse;
     expect(data.ok).toBe(true);
-    expect(data.version).toBe('1.3.1');
+    expect(data.version).toBe('1.4.0');
     expect(Number.isNaN(Date.parse(data.now))).toBe(false);
   });
 
@@ -396,6 +399,145 @@ describe('Trecker API server', () => {
       headers: { Authorization: 'Bearer secret-trecker-key-42' },
     });
     expect(bearerRes.status).toBe(200);
+  });
+
+  it('isolates profiles by X-Sync-Code, checks profile status, rejects invalid codes, and syncs focusGoal via LWW', async () => {
+    const srv = await startTestServer();
+    const codeA = 'TRK-AAAA-1111';
+    const codeB = 'TRK-BBBB-2222';
+
+    // До первого push профиль не существует
+    const checkBefore = await fetch(`${srv.baseUrl}/api/profile/check`, {
+      headers: { [SYNC_CODE_HEADER]: codeA },
+    });
+    expect(checkBefore.status).toBe(200);
+    expect((await checkBefore.json()) as ProfileCheckResponse).toEqual({
+      ok: true,
+      exists: false,
+      workoutsCount: 0,
+    });
+
+    // Пользователь A сохраняет тренировку и focusGoal
+    const goalOlder: TrainingFocusGoal = {
+      target: 'legs',
+      periodWeeks: 6,
+      startedAt: '2026-04-01T10:00:00.000Z',
+      endsAt: '2026-05-13T10:00:00.000Z',
+      weeklySetTarget: 14,
+      updatedAt: '2026-04-02T10:00:00.000Z',
+    };
+
+    const pushA = await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        [SYNC_CODE_HEADER]: codeA,
+      },
+      body: JSON.stringify({
+        workouts: [makeWorkout('wa-1', 'День ног A', '2026-04-02T10:00:00.000Z')],
+        focusGoal: goalOlder,
+      }),
+    });
+    expect(pushA.status).toBe(200);
+    const pushAData = (await pushA.json()) as SyncPushResponse;
+    expect(pushAData.applied.focusGoal).toBe(1);
+    expect(pushAData.snapshot.focusGoal?.target).toBe('legs');
+
+    // Проверка профиля A теперь показывает 1 тренировку
+    const checkAfter = await fetch(`${srv.baseUrl}/api/profile/check`, {
+      headers: { [SYNC_CODE_HEADER]: 'trk-aaaa-1111' },
+    });
+    expect(checkAfter.status).toBe(200);
+    expect((await checkAfter.json()) as ProfileCheckResponse).toEqual({
+      ok: true,
+      exists: true,
+      workoutsCount: 1,
+    });
+
+    // Профиль B полностью изолирован от A
+    const bootstrapB = await fetch(`${srv.baseUrl}/api/sync/bootstrap`, {
+      headers: { [SYNC_CODE_HEADER]: codeB },
+    });
+    expect(bootstrapB.status).toBe(200);
+    const snapB = (await bootstrapB.json()) as TreckerDatabaseSnapshot;
+    expect(snapB.workouts).toEqual([]);
+    expect(snapB.focusGoal).toBeUndefined();
+
+    // Legacy-запрос без X-Sync-Code также изолирован от A
+    const legacyBootstrap = await fetch(`${srv.baseUrl}/api/sync/bootstrap`);
+    expect(legacyBootstrap.status).toBe(200);
+    const legacySnap = (await legacyBootstrap.json()) as TreckerDatabaseSnapshot;
+    expect(legacySnap.workouts).toEqual([]);
+
+    // Экспорт по ?syncCode= возвращает данные профиля A
+    const exportA = await fetch(`${srv.baseUrl}/api/export?syncCode=${codeA}`);
+    expect(exportA.status).toBe(200);
+    const exportedA = (await exportA.json()) as TreckerDatabaseSnapshot;
+    expect(exportedA.workouts).toHaveLength(1);
+    expect(exportedA.focusGoal?.target).toBe('legs');
+
+    // Более старый focusGoal не перезаписывает текущий
+    const staleGoalPush = await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        [SYNC_CODE_HEADER]: codeA,
+      },
+      body: JSON.stringify({
+        focusGoal: {
+          ...goalOlder,
+          target: 'chest',
+          updatedAt: '2026-04-01T08:00:00.000Z',
+        },
+      }),
+    });
+    const staleGoalData = (await staleGoalPush.json()) as SyncPushResponse;
+    expect(staleGoalData.applied.focusGoal).toBe(0);
+    expect(staleGoalData.snapshot.focusGoal?.target).toBe('legs');
+
+    // Более свежий focusGoal побеждает
+    const newerGoalPush = await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        [SYNC_CODE_HEADER]: codeA,
+      },
+      body: JSON.stringify({
+        focusGoal: {
+          ...goalOlder,
+          target: 'back',
+          updatedAt: '2026-04-05T10:00:00.000Z',
+        },
+      }),
+    });
+    const newerGoalData = (await newerGoalPush.json()) as SyncPushResponse;
+    expect(newerGoalData.applied.focusGoal).toBe(1);
+    expect(newerGoalData.snapshot.focusGoal?.target).toBe('back');
+
+    // Небезопасные коды / path traversal отклоняются с HTTP 400
+    for (const badCode of ['../secret', 'foo/bar', 'bad code', 'a\\b']) {
+      const badRes = await fetch(`${srv.baseUrl}/api/sync/bootstrap`, {
+        headers: { [SYNC_CODE_HEADER]: badCode },
+      });
+      expect(badRes.status).toBe(400);
+      const badBody = (await badRes.json()) as { ok: false; error: string };
+      expect(badBody.ok).toBe(false);
+      expect(/[А-Яа-яЁё]/.test(badBody.error)).toBe(true);
+    }
+
+    // Проверка CORS allow-headers включает X-Sync-Code
+    const preflightRes = await fetch(`${srv.baseUrl}/api/sync/bootstrap`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://localhost',
+        'Access-Control-Request-Method': 'GET',
+        'Access-Control-Request-Headers': SYNC_CODE_HEADER,
+      },
+    });
+    expect(preflightRes.status).toBe(204);
+    expect(
+      preflightRes.headers.get('access-control-allow-headers')?.toLowerCase(),
+    ).toContain('x-sync-code');
   });
 });
 

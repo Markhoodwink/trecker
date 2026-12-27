@@ -3,6 +3,7 @@ import type {
   SleepEntry,
   SyncPushPayload,
   SyncPushResponse,
+  TrainingFocusGoal,
   TreckerDatabaseSnapshot,
   WorkoutSession,
   WorkoutTemplate,
@@ -72,6 +73,49 @@ function validateCollection(
   return { ok: true };
 }
 
+export function isValidFocusGoal(value: unknown): value is TrainingFocusGoal {
+  if (!isPlainObject(value)) {
+    return false;
+  }
+  if (typeof value.target !== 'string' || value.target.trim().length === 0) {
+    return false;
+  }
+  if (typeof value.startedAt !== 'string' || value.startedAt.trim().length === 0) {
+    return false;
+  }
+  if (typeof value.updatedAt !== 'string' || value.updatedAt.trim().length === 0) {
+    return false;
+  }
+  if (
+    value.periodWeeks !== null &&
+    !(
+      typeof value.periodWeeks === 'number' &&
+      Number.isFinite(value.periodWeeks) &&
+      value.periodWeeks > 0
+    )
+  ) {
+    return false;
+  }
+  if (
+    value.endsAt !== undefined &&
+    value.endsAt !== null &&
+    typeof value.endsAt !== 'string'
+  ) {
+    return false;
+  }
+  if (
+    value.weeklySetTarget !== undefined &&
+    !(
+      typeof value.weeklySetTarget === 'number' &&
+      Number.isFinite(value.weeklySetTarget) &&
+      value.weeklySetTarget > 0
+    )
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export function isValidSnapshot(raw: unknown): raw is TreckerDatabaseSnapshot {
   if (!isPlainObject(raw)) {
     return false;
@@ -94,6 +138,10 @@ export function isValidSnapshot(raw: unknown): raw is TreckerDatabaseSnapshot {
     if (!validateCollection(raw[key], key).ok) {
       return false;
     }
+  }
+
+  if (raw.focusGoal !== undefined && !isValidFocusGoal(raw.focusGoal)) {
+    return false;
   }
 
   return true;
@@ -141,6 +189,16 @@ export function validateSyncPayload(
       return check;
     }
     payload.sleepEntries = raw.sleepEntries as SleepEntry[];
+  }
+
+  if (raw.focusGoal !== undefined) {
+    if (!isValidFocusGoal(raw.focusGoal)) {
+      return {
+        ok: false,
+        error: 'Поле цели периода (focusGoal) заполнено некорректно.',
+      };
+    }
+    payload.focusGoal = raw.focusGoal;
   }
 
   return { ok: true, payload };
@@ -223,18 +281,33 @@ export function mergeDatabaseWithPayload(
     payload.sleepEntries ?? [],
   );
 
+  let mergedFocusGoal = current.focusGoal;
+  let focusGoalApplied = 0;
+
+  if (payload.focusGoal) {
+    if (
+      !current.focusGoal ||
+      isIncomingStrictlyNewer(current.focusGoal.updatedAt, payload.focusGoal.updatedAt)
+    ) {
+      mergedFocusGoal = payload.focusGoal;
+      focusGoalApplied = 1;
+    }
+  }
+
   const applied: SyncPushResponse['applied'] = {
     workouts: workoutsRes.appliedCount,
     customExercises: customExercisesRes.appliedCount,
     templates: templatesRes.appliedCount,
     sleepEntries: sleepEntriesRes.appliedCount,
+    ...(payload.focusGoal ? { focusGoal: focusGoalApplied } : {}),
   };
 
   const totalApplied =
     applied.workouts +
     applied.customExercises +
     applied.templates +
-    applied.sleepEntries;
+    applied.sleepEntries +
+    focusGoalApplied;
 
   const next: TreckerDatabaseSnapshot = {
     version: current.version >= 1 ? current.version : 1,
@@ -243,6 +316,7 @@ export function mergeDatabaseWithPayload(
     customExercises: customExercisesRes.merged,
     templates: templatesRes.merged,
     sleepEntries: sleepEntriesRes.merged,
+    ...(mergedFocusGoal ? { focusGoal: mergedFocusGoal } : {}),
   };
 
   return { next, applied };

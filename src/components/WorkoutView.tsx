@@ -12,7 +12,9 @@ import {
   type ActiveWorkoutDraft,
   type ExerciseDefinition,
   type ExerciseInputMode,
+  type MuscleAnalysis,
   type MuscleGroup,
+  type TrainingFocusGoal,
   type WorkoutExerciseLog,
   type WorkoutSession,
   type WorkoutSet,
@@ -25,6 +27,7 @@ import {
   type ExercisePersonalBests,
   type WorkoutPersonalRecordItem,
 } from '../lib/analytics';
+import { rankTemplatesWithFocus } from '../lib/focusGoal';
 import { formatDateRu, formatTonnageKg, generateId } from '../lib/format';
 import { ExerciseDetailModal } from './ExerciseDetailModal';
 import { ExercisePickerModal } from './ExercisePickerModal';
@@ -40,6 +43,8 @@ export interface WorkoutViewProps {
   allExercises: ExerciseDefinition[];
   templates: WorkoutTemplate[];
   workouts: WorkoutSession[];
+  focusGoal?: TrainingFocusGoal;
+  muscles?: Record<MuscleGroup, MuscleAnalysis>;
   onCreateCustomExercise?: () => void;
   onOpenOverview?: () => void;
 }
@@ -148,6 +153,8 @@ export function WorkoutView({
   allExercises,
   templates,
   workouts,
+  focusGoal,
+  muscles,
   onCreateCustomExercise,
   onOpenOverview,
 }: WorkoutViewProps) {
@@ -179,6 +186,10 @@ export function WorkoutView({
   }, [activeDraft, workouts]);
 
   const activeTemplates = useMemo(() => templates.filter((t) => !t.deletedAt), [templates]);
+  const rankedTemplates = useMemo(
+    () => rankTemplatesWithFocus(activeTemplates, allExercises, muscles, focusGoal),
+    [activeTemplates, allExercises, muscles, focusGoal],
+  );
 
   const draftStats = useMemo(() => {
     if (!activeDraft) return { workingSets: 0, tonnageKg: 0, completedAny: 0, fillableAny: 0 };
@@ -474,7 +485,7 @@ export function WorkoutView({
             </div>
           ) : (
             <div className="space-y-2.5">
-              {activeTemplates.map((template) => {
+              {rankedTemplates.map(({ template, matchesFocus }) => {
                 const { primaryMuscles, secondaryMuscles } = getTemplateMuscles(
                   template,
                   exerciseMap,
@@ -494,12 +505,21 @@ export function WorkoutView({
                 return (
                   <article
                     key={template.id}
-                    className="bg-[#15151A] border border-[#26262F] rounded-2xl p-4 space-y-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_4px_16px_rgba(0,0,0,0.32)]"
+                    className={`bg-[#15151A] border rounded-2xl p-4 space-y-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_4px_16px_rgba(0,0,0,0.32)] ${
+                      matchesFocus ? 'border-[#EF4444]/50' : 'border-[#26262F]'
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-base font-semibold leading-snug text-[#F4F4F5] min-w-0 truncate">
-                        {template.name}
-                      </h3>
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <h3 className="text-base font-semibold leading-snug text-[#F4F4F5] min-w-0 truncate">
+                          {template.name}
+                        </h3>
+                        {matchesFocus && (
+                          <span className="rounded-full bg-[#7F1D1D]/35 border border-[#EF4444]/60 px-2 py-0.5 text-[10px] font-semibold text-[#F4F4F5] shrink-0 whitespace-nowrap">
+                            Под цель
+                          </span>
+                        )}
+                      </div>
                       <span className="rounded-full bg-[#1F1F28] border border-[#2D2D38] px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-[#D4D4D8] shrink-0 whitespace-nowrap">
                         {pluralizeExercisesRu(template.items.length)}
                       </span>
