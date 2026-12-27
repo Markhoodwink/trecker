@@ -8,12 +8,11 @@ import {
 } from '../../shared/types';
 import {
   BACK_MUSCLE_ZONES,
-  BACK_SILHOUETTE_PATHS,
+  BODY_MAP_IMAGE_HEIGHT,
+  BODY_MAP_IMAGE_WIDTH,
   BODY_MAP_VIEWBOX,
   FRONT_MUSCLE_ZONES,
-  FRONT_SILHOUETTE_PATHS,
   type MuscleZoneDefinition,
-  type SilhouettePaths,
 } from './bodyMapPaths';
 
 export interface BodyMapProps {
@@ -22,18 +21,22 @@ export interface BodyMapProps {
   onSelectMuscle: (muscle: MuscleGroup) => void;
 }
 
-const SILHOUETTE_STROKE = '#2C2C36';
-const UNSELECTED_SEAM = '#0C0C10';
-const SELECTED_STROKE = '#F4F4F5';
-const FIBER_DARK = 'rgba(0, 0, 0, 0.28)';
-const FIBER_LIGHT = 'rgba(255, 255, 255, 0.12)';
-
 const LEGEND_ORDER: MuscleReadinessStatus[] = [
   'overloaded',
   'recovering',
   'ready',
   'fresh',
 ];
+
+const STATUS_TINT: Record<
+  MuscleReadinessStatus,
+  { color: string; colorOpacity: number; screenOpacity: number }
+> = {
+  overloaded: { color: '#EF4444', colorOpacity: 0.8, screenOpacity: 0.24 },
+  recovering: { color: '#F59E0B', colorOpacity: 0.72, screenOpacity: 0.18 },
+  ready: { color: '#4ADE80', colorOpacity: 0.48, screenOpacity: 0.12 },
+  fresh: { color: 'transparent', colorOpacity: 0, screenOpacity: 0 },
+};
 
 function sanitizeId(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9-]/g, '');
@@ -53,237 +56,58 @@ function buildMuscleAriaLabel(analysis: MuscleAnalysis): string {
   return `${analysis.labelRu} — ${analysis.statusLabelRu}, ${sets} раб. ${pluralSetsRu(sets)}`;
 }
 
-interface BodyDefsProps {
-  prefix: string;
-}
-
-function BodySvgDefs({ prefix }: BodyDefsProps) {
-  return (
-    <defs>
-      <radialGradient id={`${prefix}-aura`} cx="50%" cy="46%" r="54%">
-        <stop offset="0%" stopColor="rgba(255, 255, 255, 0.045)" />
-        <stop offset="55%" stopColor="rgba(255, 255, 255, 0.015)" />
-        <stop offset="100%" stopColor="rgba(255, 255, 255, 0)" />
-      </radialGradient>
-
-      <linearGradient id={`${prefix}-base`} x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#262630" />
-        <stop offset="52%" stopColor="#18181E" />
-        <stop offset="100%" stopColor="#111116" />
-      </linearGradient>
-
-      <linearGradient id={`${prefix}-overloaded`} x1="20%" y1="0%" x2="80%" y2="100%">
-        <stop offset="0%" stopColor="#F87171" />
-        <stop offset="48%" stopColor="#EF4444" />
-        <stop offset="100%" stopColor="#991B1B" />
-      </linearGradient>
-
-      <linearGradient id={`${prefix}-recovering`} x1="20%" y1="0%" x2="80%" y2="100%">
-        <stop offset="0%" stopColor="#FCD34D" />
-        <stop offset="50%" stopColor="#F59E0B" />
-        <stop offset="100%" stopColor="#B45309" />
-      </linearGradient>
-
-      <linearGradient id={`${prefix}-ready`} x1="20%" y1="0%" x2="80%" y2="100%">
-        <stop offset="0%" stopColor="#F4F4F5" />
-        <stop offset="52%" stopColor="#D4D4D8" />
-        <stop offset="100%" stopColor="#A1A1AA" />
-      </linearGradient>
-
-      <linearGradient id={`${prefix}-fresh`} x1="20%" y1="0%" x2="80%" y2="100%">
-        <stop offset="0%" stopColor="#52525B" />
-        <stop offset="52%" stopColor="#3F3F46" />
-        <stop offset="100%" stopColor="#27272A" />
-      </linearGradient>
-    </defs>
-  );
-}
-
-interface SilhouetteLayerProps {
-  paths: SilhouettePaths;
-  prefix: string;
-}
-
-function SilhouetteLayer({ paths, prefix }: SilhouetteLayerProps) {
-  const baseFill = `url(#${prefix}-base)`;
-
-  return (
-    <g
-      fill={baseFill}
-      stroke={SILHOUETTE_STROKE}
-      strokeWidth="0.85"
-      strokeLinejoin="round"
-      strokeLinecap="round"
-    >
-      {/* Subtle ambient backlight sheen behind figure */}
-      <ellipse
-        cx="70"
-        cy="142"
-        rx="58"
-        ry="126"
-        fill={`url(#${prefix}-aura)`}
-        stroke="none"
-        pointerEvents="none"
-      />
-
-      {/* Limbs behind core torso transitions */}
-      {paths.ears.map((d, i) => (
-        <path key={`ear-${i}`} d={d} />
-      ))}
-      {paths.hands.map((d, i) => (
-        <path key={`hand-${i}`} d={d} />
-      ))}
-      {paths.arms.map((d, i) => (
-        <path key={`arm-${i}`} d={d} />
-      ))}
-      {paths.feet.map((d, i) => (
-        <path key={`foot-${i}`} d={d} />
-      ))}
-      {paths.legs.map((d, i) => (
-        <path key={`leg-${i}`} d={d} />
-      ))}
-
-      {/* Core silhouette */}
-      <path d={paths.neck} />
-      <path d={paths.head} />
-      <path d={paths.torso} />
-
-      {/* Subtle anatomical landmark lines */}
-      <g
-        fill="none"
-        stroke="rgba(255, 255, 255, 0.08)"
-        strokeWidth="0.65"
-        strokeLinecap="round"
-        pointerEvents="none"
-      >
-        {paths.details.map((d, i) => (
-          <path key={`detail-${i}`} d={d} />
-        ))}
-      </g>
-    </g>
-  );
-}
-
-interface MuscleZoneProps {
-  zone: MuscleZoneDefinition;
-  analysis: MuscleAnalysis;
-  selected: boolean;
-  gradientId: string;
-  onSelect: (muscle: MuscleGroup) => void;
-}
-
-function MuscleZone({
-  zone,
-  analysis,
-  selected,
-  gradientId,
-  onSelect,
-}: MuscleZoneProps) {
-  const handleKeyDown = (event: KeyboardEvent<SVGGElement>) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      onSelect(zone.muscle);
-    }
-  };
-
-  return (
-    <g
-      role="button"
-      tabIndex={0}
-      aria-label={buildMuscleAriaLabel(analysis)}
-      aria-pressed={selected}
-      onClick={() => onSelect(zone.muscle)}
-      onKeyDown={handleKeyDown}
-      className="cursor-pointer transition-opacity hover:opacity-90 focus:outline-none focus-visible:opacity-95"
-      style={{ touchAction: 'manipulation' }}
-    >
-      {/* Sculpted muscle bellies with 3D matte shading */}
-      <g
-        fill={`url(#${gradientId})`}
-        stroke={selected ? SELECTED_STROKE : UNSELECTED_SEAM}
-        strokeWidth={selected ? 1.55 : 0.9}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      >
-        {zone.paths.map((d, i) => (
-          <path key={`m-${i}`} d={d} />
-        ))}
-      </g>
-
-      {/* Dark anatomical fiber seam + subtle light ridge highlight */}
-      <g fill="none" strokeLinecap="round" strokeLinejoin="round" pointerEvents="none">
-        {zone.fibers.map((d, i) => (
-          <path key={`fd-${i}`} d={d} stroke={FIBER_DARK} strokeWidth="0.95" />
-        ))}
-        {zone.fibers.map((d, i) => (
-          <path
-            key={`fl-${i}`}
-            d={d}
-            stroke={FIBER_LIGHT}
-            strokeWidth="0.45"
-            transform="translate(0.35 -0.35)"
-          />
-        ))}
-      </g>
-    </g>
-  );
-}
-
-interface FigurePanelProps {
-  label: string;
-  ariaLabel: string;
-  silhouette: SilhouettePaths;
+interface AllZonesProps {
   zones: MuscleZoneDefinition[];
   muscles: Record<MuscleGroup, MuscleAnalysis>;
   selectedMuscle: MuscleGroup | null;
-  prefix: string;
   onSelectMuscle: (muscle: MuscleGroup) => void;
 }
 
-function FigurePanel({
-  label,
-  ariaLabel,
-  silhouette,
+function InteractiveHitboxes({
   zones,
   muscles,
   selectedMuscle,
-  prefix,
   onSelectMuscle,
-}: FigurePanelProps) {
-  const orderedZones = selectedMuscle
-    ? [
-        ...zones.filter((zone) => zone.muscle !== selectedMuscle),
-        ...zones.filter((zone) => zone.muscle === selectedMuscle),
-      ]
-    : zones;
-
+}: AllZonesProps) {
   return (
-    <div className="flex flex-col items-center">
-      <span className="text-xs font-medium text-[#A1A1AA] mb-1.5">{label}</span>
-      <svg
-        viewBox={BODY_MAP_VIEWBOX}
-        role="group"
-        aria-label={ariaLabel}
-        className="w-full max-w-[162px] h-auto select-none"
-      >
-        <BodySvgDefs prefix={prefix} />
-        <SilhouetteLayer paths={silhouette} prefix={prefix} />
+    <>
+      {zones.map((zone, idx) => {
+        const analysis = muscles[zone.muscle];
+        const selected = selectedMuscle === zone.muscle;
+        const handleKeyDown = (event: KeyboardEvent<SVGGElement>) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onSelectMuscle(zone.muscle);
+          }
+        };
 
-        {orderedZones.map((zone) => {
-          const analysis = muscles[zone.muscle];
-          return (
-            <MuscleZone
-              key={zone.muscle}
-              zone={zone}
-              analysis={analysis}
-              selected={selectedMuscle === zone.muscle}
-              gradientId={`${prefix}-${analysis.status}`}
-              onSelect={onSelectMuscle}
-            />
-          );
-        })}
-      </svg>
-    </div>
+        return (
+          <g
+            key={`hit-${zone.muscle}-${idx}`}
+            role="button"
+            tabIndex={0}
+            aria-label={buildMuscleAriaLabel(analysis)}
+            aria-pressed={selected}
+            onClick={() => onSelectMuscle(zone.muscle)}
+            onKeyDown={handleKeyDown}
+            className="cursor-pointer focus:outline-none"
+            style={{ touchAction: 'manipulation' }}
+          >
+            {zone.paths.map((d, idx) => (
+              <path
+                key={idx}
+                d={d}
+                fill="rgba(0,0,0,0)"
+                stroke={selected ? '#F4F4F5' : 'none'}
+                strokeOpacity={selected ? 0.78 : 0}
+                strokeWidth={selected ? 6 : 0}
+                strokeLinejoin="round"
+              />
+            ))}
+          </g>
+        );
+      })}
+    </>
   );
 }
 
@@ -293,41 +117,110 @@ export function BodyMap({
   onSelectMuscle,
 }: BodyMapProps) {
   const reactId = sanitizeId(useId());
-  const frontPrefix = `bm-${reactId}-f`;
-  const backPrefix = `bm-${reactId}-b`;
+  const blurFilterId = `bm-soft-${reactId}`;
+
+  const allZones = [...FRONT_MUSCLE_ZONES, ...BACK_MUSCLE_ZONES];
+  const activeZones = allZones.filter(
+    (zone) => muscles[zone.muscle].status !== 'fresh',
+  );
 
   return (
-    <div className="card-elevated rounded-2xl p-3.5 w-full">
-      <div className="grid grid-cols-2 gap-2.5">
-        <FigurePanel
-          label="Спереди"
-          ariaLabel="Анатомическая карта тела спереди"
-          silhouette={FRONT_SILHOUETTE_PATHS}
-          zones={FRONT_MUSCLE_ZONES}
-          muscles={muscles}
-          selectedMuscle={selectedMuscle}
-          prefix={frontPrefix}
-          onSelectMuscle={onSelectMuscle}
-        />
-
-        <FigurePanel
-          label="Сзади"
-          ariaLabel="Анатомическая карта тела сзади"
-          silhouette={BACK_SILHOUETTE_PATHS}
-          zones={BACK_MUSCLE_ZONES}
-          muscles={muscles}
-          selectedMuscle={selectedMuscle}
-          prefix={backPrefix}
-          onSelectMuscle={onSelectMuscle}
-        />
+    <div className="bg-[#15151A] border border-[#26262F] rounded-2xl p-3.5 w-full shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_4px_16px_rgba(0,0,0,0.32)]">
+      <div className="grid grid-cols-2 text-center text-[11px] font-medium text-[#71717A] mb-1">
+        <span>Спереди</span>
+        <span>Сзади</span>
       </div>
 
-      {/* Legend */}
-      <div className="mt-3 pt-2.5 border-t border-[#26262E] flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5">
+      <div
+        className="relative w-full overflow-hidden rounded-xl bg-[#15161A]"
+        style={{ aspectRatio: `${BODY_MAP_IMAGE_WIDTH} / ${BODY_MAP_IMAGE_HEIGHT}` }}
+      >
+        <img
+          src="/body-map-base.png"
+          alt="Анатомическая карта тела спереди и сзади"
+          className="block h-full w-full object-contain select-none pointer-events-none"
+          draggable={false}
+        />
+
+        <svg
+          viewBox={BODY_MAP_VIEWBOX}
+          preserveAspectRatio="none"
+          className="absolute inset-0 h-full w-full select-none"
+          role="group"
+          aria-label="Интерактивная карта мышц"
+        >
+          <defs>
+            <filter
+              id={blurFilterId}
+              x="-12%"
+              y="-12%"
+              width="124%"
+              height="124%"
+            >
+              <feGaussianBlur stdDeviation="16" />
+            </filter>
+          </defs>
+
+          {/* Цветовое тонирование 3D-мышц с сохранением рельефа волокон */}
+          <g
+            style={{ mixBlendMode: 'color' }}
+            filter={`url(#${blurFilterId})`}
+            pointerEvents="none"
+          >
+            {activeZones.map((zone, idx) => {
+              const tint = STATUS_TINT[muscles[zone.muscle].status];
+              return (
+                <g
+                  key={`c-${zone.muscle}-${idx}`}
+                  fill={tint.color}
+                  fillOpacity={tint.colorOpacity}
+                >
+                  {zone.paths.map((d, pIdx) => (
+                    <path key={pIdx} d={d} />
+                  ))}
+                </g>
+              );
+            })}
+          </g>
+
+          {/* Лёгкий световой акцент для выразительности на тёмном фоне */}
+          <g
+            style={{ mixBlendMode: 'screen' }}
+            filter={`url(#${blurFilterId})`}
+            pointerEvents="none"
+          >
+            {activeZones.map((zone, idx) => {
+              const tint = STATUS_TINT[muscles[zone.muscle].status];
+              return (
+                <g
+                  key={`s-${zone.muscle}-${idx}`}
+                  fill={tint.color}
+                  fillOpacity={tint.screenOpacity}
+                >
+                  {zone.paths.map((d, pIdx) => (
+                    <path key={pIdx} d={d} />
+                  ))}
+                </g>
+              );
+            })}
+          </g>
+
+          {/* Кликабельные зоны спереди и сзади */}
+          <InteractiveHitboxes
+            zones={allZones}
+            muscles={muscles}
+            selectedMuscle={selectedMuscle}
+            onSelectMuscle={onSelectMuscle}
+          />
+        </svg>
+      </div>
+
+      {/* Легенда из 4 состояний */}
+      <div className="mt-2.5 pt-2.5 border-t border-[#26262F] flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5">
         {LEGEND_ORDER.map((status) => (
           <div key={status} className="flex items-center gap-1.5">
             <span
-              className="w-2.5 h-2.5 rounded-full shrink-0"
+              className="w-2 h-2 rounded-full shrink-0"
               style={{ backgroundColor: MUSCLE_STATUS_COLORS[status] }}
               aria-hidden="true"
             />

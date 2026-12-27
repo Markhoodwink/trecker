@@ -231,7 +231,7 @@ export function SleepModal({
       aria-labelledby="sleep-modal-title"
     >
       <div
-        className="sheet-panel border-t sm:border border-[#26262E] rounded-t-3xl sm:rounded-2xl max-h-[90vh] w-full max-w-lg flex flex-col overflow-hidden"
+        className="sheet-panel border-t sm:border border-[#26262F] rounded-t-3xl sm:rounded-2xl max-h-[90vh] w-full max-w-lg flex flex-col overflow-hidden"
         onClick={(event) => event.stopPropagation()}
       >
         <div

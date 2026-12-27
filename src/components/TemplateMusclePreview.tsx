@@ -2,10 +2,9 @@ import { useId } from 'react';
 import type { MuscleGroup } from '../../shared/types';
 import {
   BACK_MUSCLE_ZONES,
-  BACK_SILHOUETTE_PATHS,
-  BODY_MAP_VIEWBOX,
+  BODY_MAP_IMAGE_HEIGHT,
+  BODY_MAP_IMAGE_WIDTH,
   FRONT_MUSCLE_ZONES,
-  FRONT_SILHOUETTE_PATHS,
 } from './bodyMapPaths';
 
 export interface TemplateMusclePreviewProps {
@@ -14,37 +13,58 @@ export interface TemplateMusclePreviewProps {
   className?: string;
 }
 
-const BACK_DOMINANT_MUSCLES = new Set<MuscleGroup>([
+type CropPreset = 'front-upper' | 'back-upper' | 'front-legs' | 'back-legs' | 'front-full';
+
+const CROP_VIEWBOX: Record<CropPreset, string> = {
+  'front-upper': '280 230 674 745',
+  'back-upper': '1349 230 674 745',
+  'front-legs': '345 785 544 601',
+  'back-legs': '1414 760 544 601',
+  'front-full': '217 150 800 884',
+};
+
+const UPPER_MUSCLES = new Set<MuscleGroup>([
+  'chest',
   'back',
-  'hamstrings',
-  'glutes',
+  'shoulders',
+  'biceps',
   'triceps',
 ]);
 
-const FRONT_DOMINANT_MUSCLES = new Set<MuscleGroup>([
-  'chest',
-  'abs',
+const LOWER_MUSCLES = new Set<MuscleGroup>([
   'quads',
-  'biceps',
+  'hamstrings',
+  'glutes',
 ]);
 
 function sanitizeId(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9-]/g, '');
 }
 
-function resolveView(primaryMuscles: MuscleGroup[]): 'front' | 'back' {
-  let backCount = 0;
-  let frontCount = 0;
+function resolveCropPreset(primaryMuscles: MuscleGroup[]): CropPreset {
+  const hasUpper = primaryMuscles.some((m) => UPPER_MUSCLES.has(m));
+  const hasLower = primaryMuscles.some((m) => LOWER_MUSCLES.has(m));
 
-  for (const muscle of primaryMuscles) {
-    if (BACK_DOMINANT_MUSCLES.has(muscle)) {
-      backCount += 1;
-    } else if (FRONT_DOMINANT_MUSCLES.has(muscle)) {
-      frontCount += 1;
-    }
+  if (hasUpper && hasLower) {
+    return 'front-full';
   }
 
-  return backCount > frontCount ? 'back' : 'front';
+  if (hasLower && !hasUpper) {
+    const backLegs = primaryMuscles.filter(
+      (m) => m === 'hamstrings' || m === 'glutes',
+    ).length;
+    const frontLegs = primaryMuscles.filter((m) => m === 'quads').length;
+    return backLegs > frontLegs ? 'back-legs' : 'front-legs';
+  }
+
+  const backUpper = primaryMuscles.filter(
+    (m) => m === 'back' || m === 'triceps',
+  ).length;
+  const frontUpper = primaryMuscles.filter(
+    (m) => m === 'chest' || m === 'biceps',
+  ).length;
+
+  return backUpper > frontUpper ? 'back-upper' : 'front-upper';
 }
 
 export function TemplateMusclePreview({
@@ -53,98 +73,89 @@ export function TemplateMusclePreview({
   className = '',
 }: TemplateMusclePreviewProps) {
   const reactId = sanitizeId(useId());
-  const prefix = `tmp-${reactId}`;
+  const blurFilterId = `tmp-blur-${reactId}`;
 
-  const view = resolveView(primaryMuscles);
-  const silhouette = view === 'back' ? BACK_SILHOUETTE_PATHS : FRONT_SILHOUETTE_PATHS;
-  const zones = view === 'back' ? BACK_MUSCLE_ZONES : FRONT_MUSCLE_ZONES;
+  const preset = resolveCropPreset(primaryMuscles);
+  const viewBox = CROP_VIEWBOX[preset];
+  const zones = preset.startsWith('back') ? BACK_MUSCLE_ZONES : FRONT_MUSCLE_ZONES;
 
   const primarySet = new Set<MuscleGroup>(primaryMuscles);
   const secondarySet = new Set<MuscleGroup>(secondaryMuscles);
+  const highlighted = zones.filter(
+    (zone) => primarySet.has(zone.muscle) || secondarySet.has(zone.muscle),
+  );
 
   return (
     <div
-      className={`w-[72px] h-[84px] rounded-xl bg-[#0C0C10] border border-[#26262E] shrink-0 overflow-hidden flex items-center justify-center p-1 ${className}`.trim()}
+      className={`w-[76px] h-[84px] rounded-xl bg-[#15151A] border border-[#26262F] shrink-0 overflow-hidden ${className}`.trim()}
       aria-hidden="true"
     >
       <svg
-        viewBox={BODY_MAP_VIEWBOX}
-        className="w-full h-full select-none"
-        preserveAspectRatio="xMidYMid meet"
+        viewBox={viewBox}
+        preserveAspectRatio="xMidYMid slice"
+        className="w-full h-full select-none block"
       >
         <defs>
-          <linearGradient id={`${prefix}-base`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#262630" />
-            <stop offset="55%" stopColor="#18181E" />
-            <stop offset="100%" stopColor="#111116" />
-          </linearGradient>
-
-          <linearGradient id={`${prefix}-primary`} x1="20%" y1="0%" x2="80%" y2="100%">
-            <stop offset="0%" stopColor="#F87171" />
-            <stop offset="50%" stopColor="#EF4444" />
-            <stop offset="100%" stopColor="#991B1B" />
-          </linearGradient>
-
-          <linearGradient id={`${prefix}-secondary`} x1="20%" y1="0%" x2="80%" y2="100%">
-            <stop offset="0%" stopColor="#FCD34D" />
-            <stop offset="50%" stopColor="#F59E0B" />
-            <stop offset="100%" stopColor="#B45309" />
-          </linearGradient>
+          <filter
+            id={blurFilterId}
+            x="-12%"
+            y="-12%"
+            width="124%"
+            height="124%"
+          >
+            <feGaussianBlur stdDeviation="16" />
+          </filter>
         </defs>
 
-        {/* Base silhouette */}
+        <image
+          href="/body-map-base.png"
+          x="0"
+          y="0"
+          width={BODY_MAP_IMAGE_WIDTH}
+          height={BODY_MAP_IMAGE_HEIGHT}
+        />
+
         <g
-          fill={`url(#${prefix}-base)`}
-          stroke="#2A2A34"
-          strokeWidth="0.9"
-          strokeLinejoin="round"
-          strokeLinecap="round"
+          style={{ mixBlendMode: 'color' }}
+          filter={`url(#${blurFilterId})`}
+          pointerEvents="none"
         >
-          {silhouette.ears.map((d, i) => (
-            <path key={`ear-${i}`} d={d} />
-          ))}
-          {silhouette.hands.map((d, i) => (
-            <path key={`hand-${i}`} d={d} />
-          ))}
-          {silhouette.arms.map((d, i) => (
-            <path key={`arm-${i}`} d={d} />
-          ))}
-          {silhouette.feet.map((d, i) => (
-            <path key={`foot-${i}`} d={d} />
-          ))}
-          {silhouette.legs.map((d, i) => (
-            <path key={`leg-${i}`} d={d} />
-          ))}
-          <path d={silhouette.neck} />
-          <path d={silhouette.head} />
-          <path d={silhouette.torso} />
+          {highlighted.map((zone) => {
+            const isPrimary = primarySet.has(zone.muscle);
+            return (
+              <g
+                key={`c-${zone.muscle}`}
+                fill={isPrimary ? '#EF4444' : '#F59E0B'}
+                fillOpacity={isPrimary ? 0.84 : 0.72}
+              >
+                {zone.paths.map((d, idx) => (
+                  <path key={idx} d={d} />
+                ))}
+              </g>
+            );
+          })}
         </g>
 
-        {/* Highlighted muscle zones */}
-        {zones.map((zone) => {
-          const isPrimary = primarySet.has(zone.muscle);
-          const isSecondary = !isPrimary && secondarySet.has(zone.muscle);
-          const fill = isPrimary
-            ? `url(#${prefix}-primary)`
-            : isSecondary
-              ? `url(#${prefix}-secondary)`
-              : '#2A2A34';
-
-          return (
-            <g
-              key={zone.muscle}
-              fill={fill}
-              stroke="#0C0C10"
-              strokeWidth="0.9"
-              strokeLinejoin="round"
-              strokeLinecap="round"
-            >
-              {zone.paths.map((d, i) => (
-                <path key={`z-${i}`} d={d} />
-              ))}
-            </g>
-          );
-        })}
+        <g
+          style={{ mixBlendMode: 'screen' }}
+          filter={`url(#${blurFilterId})`}
+          pointerEvents="none"
+        >
+          {highlighted.map((zone) => {
+            const isPrimary = primarySet.has(zone.muscle);
+            return (
+              <g
+                key={`s-${zone.muscle}`}
+                fill={isPrimary ? '#EF4444' : '#F59E0B'}
+                fillOpacity={isPrimary ? 0.26 : 0.18}
+              >
+                {zone.paths.map((d, idx) => (
+                  <path key={idx} d={d} />
+                ))}
+              </g>
+            );
+          })}
+        </g>
       </svg>
     </div>
   );

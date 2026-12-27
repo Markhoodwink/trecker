@@ -180,10 +180,10 @@ export function ExercisePickerModal({
             role="tab"
             aria-selected={selectedMuscle === 'all'}
             onClick={() => setSelectedMuscle('all')}
-            className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-xl px-3.5 text-sm font-medium ${
+            className={`h-8 shrink-0 whitespace-nowrap rounded-full border px-3.5 text-xs font-medium transition-colors ${
               selectedMuscle === 'all'
-                ? 'btn-tactile-primary'
-                : 'btn-tactile-secondary text-[#A1A1AA] hover:text-[#F4F4F5]'
+                ? 'border-[#EF4444]/60 bg-[#D94646] text-[#F4F4F5]'
+                : 'border-[#282832] bg-[#16161C] text-[#A1A1AA] hover:text-[#F4F4F5]'
             }`}
           >
             Все
@@ -197,10 +197,10 @@ export function ExercisePickerModal({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSelectedMuscle(muscle)}
-                className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-xl px-3.5 text-sm font-medium ${
+                className={`h-8 shrink-0 whitespace-nowrap rounded-full border px-3.5 text-xs font-medium transition-colors ${
                   active
-                    ? 'btn-tactile-primary'
-                    : 'btn-tactile-secondary text-[#A1A1AA] hover:text-[#F4F4F5]'
+                    ? 'border-[#EF4444]/60 bg-[#D94646] text-[#F4F4F5]'
+                    : 'border-[#282832] bg-[#16161C] text-[#A1A1AA] hover:text-[#F4F4F5]'
                 }`}
               >
                 {MUSCLE_LABELS_RU[muscle]}
@@ -235,13 +235,16 @@ export function ExercisePickerModal({
                   .join(', ');
                 const modeLabel =
                   EXERCISE_INPUT_MODE_LABELS_RU[exercise.inputMode];
+                const showModeLabel =
+                  exercise.equipmentLabel.trim().toLowerCase() !==
+                  modeLabel.trim().toLowerCase();
 
                 return (
                   <button
                     key={exercise.id}
                     type="button"
                     onClick={() => handleSelect(exercise)}
-                    className="card-elevated flex min-h-[72px] w-full items-center gap-3 rounded-xl p-2.5 text-left transition-colors hover:border-[#3F3F46]"
+                    className="card-elevated flex min-h-[84px] w-full items-center gap-3 rounded-2xl p-2.5 text-left transition-colors hover:border-[#3F3F46]"
                   >
                     <ExerciseIllustration
                       pose={exercise.pose}
@@ -249,7 +252,7 @@ export function ExercisePickerModal({
                       imageUrl={exercise.imageUrl}
                       primaryMuscles={exercise.primaryMuscles}
                       secondaryMuscles={exercise.secondaryMuscles}
-                      size="md"
+                      size="lg"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
@@ -266,7 +269,9 @@ export function ExercisePickerModal({
                         {primaryLabels}
                       </p>
                       <p className="mt-0.5 text-xs text-[#A1A1AA]">
-                        {exercise.equipmentLabel} · {modeLabel}
+                        {showModeLabel
+                          ? `${exercise.equipmentLabel} · ${modeLabel}`
+                          : exercise.equipmentLabel}
                       </p>
                     </div>
                     <ChevronRight

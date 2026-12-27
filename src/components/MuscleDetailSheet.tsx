@@ -47,7 +47,7 @@ function formatDeltaPct(delta: number | null): { text: string; pillClassName: st
 function getStatusTextClass(status: MuscleAnalysis['status']): string {
   if (status === 'overloaded') return 'text-[#EF4444] font-medium';
   if (status === 'recovering') return 'text-[#F59E0B] font-medium';
-  if (status === 'ready') return 'text-[#D4D4D8] font-medium';
+  if (status === 'ready') return 'text-[#4ADE80] font-medium';
   return 'text-[#A1A1AA] font-medium';
 }
 
@@ -127,7 +127,7 @@ export function MuscleDetailSheet({ analysis, onClose }: MuscleDetailSheetProps)
         />
 
         {/* Sticky header with fatigue gauge */}
-        <div className="sticky top-0 z-10 bg-[#131317] px-4 pt-2 pb-3 border-b border-[#26262E] shrink-0 space-y-3">
+        <div className="sticky top-0 z-10 bg-[#15151A] px-4 pt-2 pb-3 border-b border-[#26262F] shrink-0 space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <span

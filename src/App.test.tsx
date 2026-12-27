@@ -48,9 +48,15 @@ describe('App shell', () => {
     expect(bodyText).toContain('Восстанавливается');
     expect(bodyText).toContain('Сон и восстановление');
 
-    // Не показываем фейковые серии или XP при пустом журнале
+    // Реальная 3D-карта тела подключена
+    expect(container.querySelector('img[src="/body-map-base.png"]')).not.toBeNull();
+
+    // Не показываем фейковые серии, XP или цифры из макета при пустом журнале
     expect(bodyText).not.toMatch(/нед\. подряд/i);
     expect(bodyText).not.toMatch(/\bXP\b/i);
+    expect(bodyText).not.toContain('14.8 т');
+    expect(bodyText).not.toContain('Уровень 4');
+    expect(bodyText).not.toContain('7 дней подряд');
 
     await act(async () => {
       root.unmount();
@@ -111,6 +117,22 @@ describe('App shell', () => {
     expect(text).toContain('Своё');
     expect(text).toContain('Жим штанги лёжа');
     expect(text).toContain('Болгарские выпады с гантелями');
+
+    // Все иллюстрации упражнений указывают на локальные файлы в /exercises/
+    const exerciseImgs = Array.from(container.querySelectorAll('img')).filter((img) =>
+      img.getAttribute('src')?.startsWith('/exercises/'),
+    );
+    expect(exerciseImgs.length).toBeGreaterThanOrEqual(60);
+
+    // Регрессия: в карточке «Гиперэкстензия» тег «Свой вес» не дублируется
+    const hyperCard = Array.from(container.querySelectorAll('div')).find(
+      (el) =>
+        el.className.includes('rounded-2xl') &&
+        el.textContent?.includes('Гиперэкстензия'),
+    );
+    expect(hyperCard).toBeDefined();
+    const ownWeightMatches = hyperCard?.textContent?.match(/Свой вес/g) ?? [];
+    expect(ownWeightMatches).toHaveLength(1);
 
     await act(async () => {
       root.unmount();

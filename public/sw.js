@@ -1,4 +1,4 @@
-const CACHE_NAME = 'trecker-v1.1.0';
+const CACHE_NAME = 'trecker-v1.2.0';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -68,6 +68,26 @@ self.addEventListener('fetch', (event) => {
           return response;
         })
         .catch(() => caches.match('/index.html')),
+    );
+    return;
+  }
+
+  // Медиа упражнений и 3D-карта тела: runtime cache-first для работы офлайн
+  if (
+    url.pathname.startsWith('/exercises/') ||
+    url.pathname === '/body-map-base.png'
+  ) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((response) => {
+          if (response.ok && response.type === 'basic') {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        });
+      }),
     );
     return;
   }

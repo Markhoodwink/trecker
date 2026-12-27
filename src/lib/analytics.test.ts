@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ALL_EXERCISE_POSES,
@@ -11,7 +13,11 @@ import {
   findExerciseById,
   getAllExercises,
 } from '../data/exercises';
-import { resolveExerciseImageUrl } from '../data/exerciseImages';
+import {
+  CANONICAL_POSE_IMAGES,
+  resolveExerciseImageAsset,
+  resolveExerciseImageUrl,
+} from '../data/exerciseImages';
 import { BUILT_IN_TEMPLATES } from '../data/templates';
 import {
   calculateE1RmKg,
@@ -148,13 +154,44 @@ describe('База упражнений и шаблонов', () => {
     expect(findExerciseById(combined, 'custom-deleted')).toBeUndefined();
   });
 
-  it('resolveExerciseImageUrl возвращает пользовательский URL или null при пустом реестре', () => {
-    expect(resolveExerciseImageUrl('barbell-bench-press')).toBeNull();
+  it('все 40 канонических поз, все 62 упражнения и 3D-карта тела имеют реальные локальные файлы', () => {
+    const publicDir = path.resolve(process.cwd(), 'public');
+    const bodyMapPath = path.join(publicDir, 'body-map-base.png');
+    expect(fs.existsSync(bodyMapPath)).toBe(true);
+    expect(fs.statSync(bodyMapPath).size).toBeGreaterThan(10_000);
+
+    // Пользовательский URL имеет приоритет
     expect(
       resolveExerciseImageUrl('barbell-bench-press', '  https://example.com/bench.webp  '),
     ).toBe('https://example.com/bench.webp');
-    expect(resolveExerciseImageUrl('barbell-bench-press', '   ')).toBeNull();
-    expect(resolveExerciseImageUrl(undefined, undefined)).toBeNull();
+
+    // Все 40 канонических поз
+    for (const pose of ALL_EXERCISE_POSES) {
+      const asset = CANONICAL_POSE_IMAGES[pose];
+      expect(asset).toBeDefined();
+      expect(['light', 'dark']).toContain(asset.surfaceTone);
+      expect(asset.url.startsWith('/exercises/')).toBe(true);
+
+      const filePath = path.join(publicDir, asset.url.replace(/^\//, ''));
+      expect(fs.existsSync(filePath), `missing file for pose ${pose}: ${filePath}`).toBe(true);
+      expect(fs.statSync(filePath).size).toBeGreaterThan(3072);
+    }
+
+    // Все 62 встроенных упражнения
+    for (const ex of BUILT_IN_EXERCISES) {
+      const asset = resolveExerciseImageAsset(ex.id, ex.imageUrl, ex.pose);
+      expect(asset, `missing asset for exercise ${ex.id}`).not.toBeNull();
+      const urlById = resolveExerciseImageUrl(ex.id);
+      expect(urlById, `missing url by id for exercise ${ex.id}`).not.toBeNull();
+      expect(urlById?.startsWith('/exercises/')).toBe(true);
+
+      const urlFull = resolveExerciseImageUrl(ex.id, ex.imageUrl, ex.pose);
+      expect(urlFull).toBe(urlById);
+
+      const filePath = path.join(publicDir, urlById!.replace(/^\//, ''));
+      expect(fs.existsSync(filePath), `missing file for exercise ${ex.id}: ${filePath}`).toBe(true);
+      expect(fs.statSync(filePath).size).toBeGreaterThan(3072);
+    }
   });
 });
 

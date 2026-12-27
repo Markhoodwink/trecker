@@ -302,8 +302,8 @@ export const MUSCLE_STATUS_LABELS_RU: Record<MuscleReadinessStatus, string> = {
 export const MUSCLE_STATUS_COLORS: Record<MuscleReadinessStatus, string> = {
   overloaded: '#EF4444',
   recovering: '#F59E0B',
-  ready: '#D4D4D8',
-  fresh: '#3F3F46',
+  ready: '#4ADE80',
+  fresh: '#52525B',
 };
 
 export interface MuscleWindowStats {

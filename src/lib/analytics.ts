@@ -746,7 +746,7 @@ export function getLastExercisePerformance(
   return {
     lastTrainedAt: null,
     lastSessionLabel: null,
-    targetHint: 'Первый подход — подберите вес с запасом 2 повтора.',
+    targetHint: 'Первый подход — подбери вес с запасом 2 повтора.',
     prefillWeightKg: 0,
     prefillReps: 10,
     prefillRir: 2,

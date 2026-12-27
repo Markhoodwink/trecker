@@ -6,7 +6,7 @@ import {
   type ExercisePose,
   type MuscleGroup,
 } from '../../shared/types';
-import { resolveExerciseImageUrl } from '../data/exerciseImages';
+import { resolveExerciseImageAsset } from '../data/exerciseImages';
 import { ARMS_CORE_POSE_RENDERERS } from './illustrations/armsCorePoses';
 import { LEG_POSE_RENDERERS } from './illustrations/legPoses';
 import { PULL_POSE_RENDERERS } from './illustrations/pullPoses';
@@ -29,8 +29,8 @@ export interface ExerciseIllustrationProps {
 
 const SIZE_CLASSES: Record<NonNullable<ExerciseIllustrationProps['size']>, string> = {
   sm: 'w-12 h-12',
-  md: 'w-14 h-14',
-  lg: 'w-16 h-16',
+  md: 'w-16 h-16',
+  lg: 'w-[76px] h-[76px]',
   xl: 'w-28 h-28',
 };
 
@@ -56,18 +56,37 @@ export function ExerciseIllustration({
 
   const canonicalPose = normalizeExercisePose(pose);
   const label = EXERCISE_POSE_LABELS_RU[pose] ?? EXERCISE_POSE_LABELS_RU[canonicalPose];
-  const resolvedUrl = resolveExerciseImageUrl(exerciseId, imageUrl);
+  const asset = resolveExerciseImageAsset(exerciseId, imageUrl, pose);
   const sizeClass = SIZE_CLASSES[size];
 
-  if (resolvedUrl && resolvedUrl !== failedUrl) {
+  if (asset && asset.url !== failedUrl) {
+    if (asset.surfaceTone === 'light') {
+      return (
+        <div
+          className={`${sizeClass} shrink-0 select-none overflow-hidden rounded-xl bg-[#E4E6EB] p-1 ring-1 ring-white/15 shadow-inner ${className}`}
+        >
+          <img
+            src={asset.url}
+            alt={label}
+            loading="lazy"
+            decoding="async"
+            onError={() => setFailedUrl(asset.url)}
+            className="h-full w-full object-contain brightness-[0.93] contrast-[1.05]"
+          />
+        </div>
+      );
+    }
+
     return (
       <div
-        className={`${sizeClass} shrink-0 select-none overflow-hidden rounded-xl border border-[#26262E] bg-[#101014] ${className}`}
+        className={`${sizeClass} shrink-0 select-none overflow-hidden rounded-xl bg-[#18181D] ring-1 ring-white/[0.06] ${className}`}
       >
         <img
-          src={resolvedUrl}
+          src={asset.url}
           alt={label}
-          onError={() => setFailedUrl(resolvedUrl)}
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailedUrl(asset.url)}
           className="h-full w-full object-cover"
         />
       </div>

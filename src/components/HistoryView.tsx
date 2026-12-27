@@ -290,7 +290,7 @@ export function HistoryView({ workouts, allExercises, onUpdateWorkout, onDeleteW
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-[#111115] border border-[#26262E]">
+      <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#141419] border border-[#24242D]">
         {([{ id: 'log', label: 'Журнал' }, { id: 'progress', label: 'Прогресс' }] as const).map((tab) => {
           const active = activeTab === tab.id;
           return (
@@ -299,8 +299,10 @@ export function HistoryView({ workouts, allExercises, onUpdateWorkout, onDeleteW
               type="button"
               aria-pressed={active}
               onClick={() => setActiveTab(tab.id)}
-              className={`min-h-[44px] rounded-xl text-sm font-semibold transition-colors ${
-                active ? 'btn-tactile-primary' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+              className={`min-h-[40px] rounded-lg text-sm transition-colors ${
+                active
+                  ? 'bg-[#D94646] font-semibold text-[#F4F4F5]'
+                  : 'font-medium text-[#A1A1AA] hover:text-[#F4F4F5]'
               }`}
             >
               {tab.label}

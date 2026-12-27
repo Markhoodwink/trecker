@@ -647,7 +647,7 @@ export function parseSleepImportText(
         entries: [],
         warnings: [],
         error:
-          'Не удалось разобрать JSON. Проверьте синтаксис файла или используйте экспорт Fitbit, Google Health, Health Connect либо CSV/TSV.',
+          'Не удалось разобрать JSON. Проверь синтаксис файла или используй экспорт Fitbit, Google Health, Health Connect либо CSV/TSV.',
       };
     }
 

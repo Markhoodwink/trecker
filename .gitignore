@@ -5,7 +5,7 @@ data/runtime/
 .env
 .env.local
 .env.*.local
-tmp_*.json
+tmp_*
 *.log
 coverage/
 .DS_Store

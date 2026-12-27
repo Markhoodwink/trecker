@@ -3,6 +3,7 @@ import {
   Activity,
   Database,
   Dumbbell,
+  Flame,
   History,
   WifiOff,
 } from 'lucide-react';
@@ -519,13 +520,20 @@ export default function App() {
   const currentTabTitle =
     TAB_ITEMS.find((t) => t.id === activeTab)?.label ?? 'Трекер';
 
+  const overallReadinessPct = useMemo(() => {
+    const list = overview.sortedMuscles;
+    if (list.length === 0) return 100;
+    const sum = list.reduce((acc, m) => acc + (100 - m.fatigueScore), 0);
+    return Math.max(0, Math.min(100, Math.round(sum / list.length)));
+  }, [overview.sortedMuscles]);
+
   return (
     <div className="min-h-screen bg-[#09090B] text-[#F4F4F5] flex flex-col overflow-x-hidden">
-      <header className="sticky top-0 z-30 bg-[#111114] border-b border-[#26262E] safe-top">
-        <div className="mx-auto flex h-13 min-h-[52px] max-w-lg items-center justify-between gap-2 px-4">
+      <header className="sticky top-0 z-30 bg-[#09090B] border-b border-[#1A1A21] safe-top">
+        <div className="mx-auto flex min-h-[54px] max-w-lg items-center justify-between gap-2 px-3.5 py-1.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <span
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-b-2 border-[#991B1B] bg-[#DC2626]"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-red-400/30 bg-[#DC2626]"
               aria-hidden="true"
             >
               <span className="flex items-center gap-[2px]">
@@ -534,29 +542,46 @@ export default function App() {
                 <span className="h-2.5 w-[2.5px] rounded-full bg-[#F4F4F5]" />
               </span>
             </span>
-            <h1 className="text-[16px] font-semibold tracking-tight text-[#F4F4F5] truncate">
+            <h1 className="text-[20px] font-bold tracking-tight text-[#F4F4F5] truncate leading-none">
               {activeTab === 'overview' ? 'Трекер' : currentTabTitle}
             </h1>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {activeTab === 'overview' && weeklyMetrics.streakWeeks > 0 ? (
-              <span className="inline-flex items-center rounded-lg border border-[#991B1B]/60 bg-[#7F1D1D]/25 px-2 py-1 text-[11px] font-medium text-[#F4F4F5] tabular-nums">
-                {weeklyMetrics.streakWeeks} нед. подряд
+            {activeTab === 'overview' && (
+              <>
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#26262F] bg-[#18181E] px-2.5 py-1 text-[11px] font-medium text-[#E4E4E7] tabular-nums whitespace-nowrap">
+                  {weeklyMetrics.streakWeeks > 0 ? (
+                    <>
+                      <Flame size={12} strokeWidth={2} className="text-[#EF4444] shrink-0" aria-hidden="true" />
+                      {weeklyMetrics.streakWeeks} нед. подряд
+                    </>
+                  ) : (
+                    `${weeklyMetrics.workoutsCount} трен. / 7 дн.`
+                  )}
+                </span>
+                <span className="inline-flex items-center rounded-full border border-[#26262F] bg-[#18181E] px-2.5 py-1 text-[11px] font-medium text-[#E4E4E7] tabular-nums whitespace-nowrap">
+                  Готовность {overallReadinessPct}%
+                </span>
+              </>
+            )}
+
+            {activeTab === 'workout' && weeklyMetrics.workoutsCount > 0 && (
+              <span className="inline-flex items-center rounded-full border border-[#26262F] bg-[#18181E] px-2.5 py-1 text-[11px] font-medium text-[#E4E4E7] tabular-nums whitespace-nowrap">
+                {weeklyMetrics.workoutsCount}/{weeklyMetrics.weeklyTarget} за 7 дн.
               </span>
-            ) : activeTab === 'overview' && weeklyMetrics.workoutsCount > 0 ? (
-              <span className="inline-flex items-center rounded-lg border border-[#26262E] bg-[#1B1B21] px-2 py-1 text-[11px] font-medium text-[#D4D4D8] tabular-nums">
-                {weeklyMetrics.workoutsCount} трен. за 7 дн.
-              </span>
-            ) : null}
+            )}
 
             {syncState.status === 'offline' ? (
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#26262E] bg-[#1B1B21] px-2 py-1 text-[11px] text-[#A1A1AA]">
-                <WifiOff size={13} strokeWidth={1.75} aria-hidden="true" />
-                Офлайн
+              <span
+                className="inline-flex items-center gap-1 rounded-full border border-[#26262F] bg-[#18181E] px-2 py-1 text-[11px] text-[#A1A1AA] whitespace-nowrap"
+                title="Офлайн"
+              >
+                <WifiOff size={12} strokeWidth={1.75} aria-hidden="true" />
+                {activeTab !== 'overview' && 'Офлайн'}
               </span>
             ) : syncState.pendingCount > 0 ? (
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#26262E] bg-[#1B1B21] px-2 py-1 text-[11px] text-[#A1A1AA] tabular-nums">
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#26262F] bg-[#18181E] px-2 py-1 text-[11px] text-[#A1A1AA] tabular-nums whitespace-nowrap">
                 Очередь: {syncState.pendingCount}
               </span>
             ) : null}
@@ -627,7 +652,7 @@ export default function App() {
 
       <nav
         aria-label="Основная навигация"
-        className="fixed bottom-0 inset-x-0 z-30 bg-[#111114] border-t border-[#26262E] safe-bottom"
+        className="fixed bottom-0 inset-x-0 z-30 bg-[#111114] border-t border-[#202028] safe-bottom"
       >
         <div className="mx-auto grid max-w-lg grid-cols-4 px-1">
           {TAB_ITEMS.map(({ id, label, Icon }) => {
@@ -639,36 +664,31 @@ export default function App() {
                 type="button"
                 onClick={() => setActiveTab(id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`relative flex min-h-[58px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-medium transition-colors ${
+                className={`relative flex min-h-[60px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-medium transition-colors ${
                   isActive
-                    ? 'text-[#F4F4F5]'
+                    ? 'text-[#EF4444]'
                     : 'text-[#71717A] hover:text-[#A1A1AA]'
                 }`}
               >
                 {isActive && (
                   <span
-                    className="absolute top-0 inset-x-6 h-[3px] rounded-b-full bg-[#EF4444]"
+                    className="nav-tab-active-glow pointer-events-none absolute inset-x-1 inset-y-0.5 rounded-2xl"
                     aria-hidden="true"
                   />
                 )}
-                <span
-                  className={`relative flex h-7 w-12 items-center justify-center rounded-xl transition-colors ${
-                    isActive ? 'bg-[#1B1B21]' : 'bg-transparent'
-                  }`}
-                >
+                <span className="relative flex h-7 w-12 items-center justify-center rounded-xl">
                   <Icon
-                    size={19}
-                    strokeWidth={isActive ? 2 : 1.65}
-                    className={isActive ? 'text-[#EF4444]' : undefined}
+                    size={20}
+                    strokeWidth={isActive ? 2.1 : 1.7}
                   />
                   {showDraftDot && (
                     <span
-                      className="absolute right-2 top-1 h-2 w-2 rounded-full bg-[#EF4444]"
+                      className="absolute right-2 top-0.5 h-2 w-2 rounded-full bg-[#EF4444]"
                       aria-label="Активная тренировка"
                     />
                   )}
                 </span>
-                <span className="truncate max-w-full">{label}</span>
+                <span className="relative truncate max-w-full">{label}</span>
               </button>
             );
           })}

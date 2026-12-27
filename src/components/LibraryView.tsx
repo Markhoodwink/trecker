@@ -199,7 +199,7 @@ export function LibraryView({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#111115] border border-[#26262E]">
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#141419] border border-[#24242D]">
         {([{ id: 'exercises', label: 'Упражнения' }, { id: 'templates', label: 'Шаблоны' }, { id: 'settings', label: 'Настройки' }] as const).map((tab) => {
           const active = activeTab === tab.id;
           return (
@@ -208,8 +208,10 @@ export function LibraryView({
               type="button"
               aria-pressed={active}
               onClick={() => setActiveTab(tab.id)}
-              className={`min-h-[44px] px-1 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
-                active ? 'btn-tactile-primary' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+              className={`min-h-[40px] px-1 rounded-lg text-xs sm:text-sm transition-colors ${
+                active
+                  ? 'bg-[#D94646] font-semibold text-[#F4F4F5]'
+                  : 'font-medium text-[#A1A1AA] hover:text-[#F4F4F5]'
               }`}
             >
               {tab.label}
@@ -222,22 +224,22 @@ export function LibraryView({
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <div className="relative flex-1 min-w-0">
-              <Search size={16} strokeWidth={1.75} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#A1A1AA] pointer-events-none" aria-hidden="true" />
+              <Search size={16} strokeWidth={1.75} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#71717A] pointer-events-none" aria-hidden="true" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Поиск по базе"
                 aria-label="Поиск по упражнениям"
-                className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-[#131317] border border-[#26262E] text-base text-[#F4F4F5] placeholder:text-[#A1A1AA] focus:outline-none focus:border-[#EF4444]"
+                className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-[#16161C] border border-[#26262F] text-base text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none focus:border-[#EF4444]"
               />
             </div>
             <button
               type="button"
               onClick={() => { setEditingExercise(null); setCustomModalOpen(true); }}
-              className="btn-tactile-primary min-h-[44px] px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap"
+              className="min-h-[44px] px-3.5 rounded-xl bg-[#1B1B22] hover:bg-[#23232C] border border-[#2E2E38] text-xs font-semibold text-[#F4F4F5] flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors"
             >
-              <Plus size={16} strokeWidth={2} aria-hidden="true" />
+              <Plus size={15} strokeWidth={2} aria-hidden="true" />
               <span>Своё</span>
             </button>
           </div>
@@ -247,8 +249,10 @@ export function LibraryView({
               type="button"
               aria-pressed={muscleFilter === 'all'}
               onClick={() => setMuscleFilter('all')}
-              className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold shrink-0 whitespace-nowrap ${
-                muscleFilter === 'all' ? 'btn-tactile-primary' : 'btn-tactile-secondary text-[#A1A1AA]'
+              className={`h-8 px-3.5 rounded-full text-xs font-medium shrink-0 whitespace-nowrap border transition-colors ${
+                muscleFilter === 'all'
+                  ? 'bg-[#D94646] text-[#F4F4F5] border-[#EF4444]/60'
+                  : 'bg-[#16161C] border-[#282832] text-[#A1A1AA] hover:text-[#F4F4F5]'
               }`}
             >
               Все
@@ -259,8 +263,10 @@ export function LibraryView({
                 type="button"
                 aria-pressed={muscleFilter === muscle}
                 onClick={() => setMuscleFilter(muscle)}
-                className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold shrink-0 whitespace-nowrap ${
-                  muscleFilter === muscle ? 'btn-tactile-primary' : 'btn-tactile-secondary text-[#A1A1AA]'
+                className={`h-8 px-3.5 rounded-full text-xs font-medium shrink-0 whitespace-nowrap border transition-colors ${
+                  muscleFilter === muscle
+                    ? 'bg-[#D94646] text-[#F4F4F5] border-[#EF4444]/60'
+                    : 'bg-[#16161C] border-[#282832] text-[#A1A1AA] hover:text-[#F4F4F5]'
                 }`}
               >
                 {MUSCLE_LABELS_RU[muscle]}
@@ -280,8 +286,14 @@ export function LibraryView({
                 const isCustom = Boolean(ex.isCustom);
                 const isConfirmDelete = confirmDeleteExId === ex.id;
                 const customObj = isCustom ? customExerciseMap.get(ex.id) : null;
+                const modeLabel = EXERCISE_INPUT_MODE_LABELS_RU[ex.inputMode];
+                const showModeTag =
+                  ex.equipmentLabel.trim().toLowerCase() !== modeLabel.trim().toLowerCase();
                 return (
-                  <div key={ex.id} className="card-elevated rounded-2xl p-3 space-y-2.5">
+                  <div
+                    key={ex.id}
+                    className="bg-[#15151A] border border-[#26262F] rounded-2xl p-3 space-y-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_4px_16px_rgba(0,0,0,0.32)]"
+                  >
                     <div className="flex items-start gap-3">
                       <ExerciseIllustration
                         pose={ex.pose}
@@ -307,12 +319,14 @@ export function LibraryView({
                           )}
                         </div>
                         <div className="flex flex-wrap gap-1.5 pt-0.5">
-                          <span className="px-2 py-0.5 rounded-lg bg-[#1B1B21] border border-[#26262E] text-[11px] text-[#D4D4D8]">
+                          <span className="px-2 py-0.5 rounded-lg bg-[#1B1B22] border border-[#2A2A34] text-[11px] text-[#D4D4D8]">
                             {ex.equipmentLabel}
                           </span>
-                          <span className="px-2 py-0.5 rounded-lg bg-[#1B1B21] border border-[#26262E] text-[11px] text-[#A1A1AA]">
-                            {EXERCISE_INPUT_MODE_LABELS_RU[ex.inputMode]}
-                          </span>
+                          {showModeTag && (
+                            <span className="px-2 py-0.5 rounded-lg bg-[#1B1B22] border border-[#2A2A34] text-[11px] text-[#A1A1AA]">
+                              {modeLabel}
+                            </span>
+                          )}
                         </div>
                       </div>
                       {isCustom && !isConfirmDelete && (
