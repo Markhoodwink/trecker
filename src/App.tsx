@@ -528,8 +528,8 @@ export default function App() {
   }, [overview.sortedMuscles]);
 
   return (
-    <div className="min-h-screen bg-[#09090B] text-[#F4F4F5] flex flex-col overflow-x-hidden">
-      <header className="sticky top-0 z-30 bg-[#09090B] border-b border-[#1A1A21] safe-top">
+    <div className="min-h-screen bg-[#09090B] text-[#F4F4F5] flex flex-col overflow-x-clip">
+      <header className="sticky top-0 z-30 bg-[#0E0E12]/[0.96] border-b border-[#1A1A21] safe-top">
         <div className="mx-auto flex min-h-[54px] max-w-lg items-center justify-between gap-2 px-3.5 py-1.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <span
@@ -595,11 +595,13 @@ export default function App() {
             overview={overview}
             weeklyMetrics={weeklyMetrics}
             templates={visibleTemplates}
+            allExercises={allExercises}
             sleepEntries={visibleSleepEntries}
             hasActiveDraft={activeDraft !== null}
             onStartFromTemplate={handleStartFromTemplate}
             onStartEmptyWorkout={handleStartEmptyWorkout}
             onResumeWorkout={() => setActiveTab('workout')}
+            onOpenWorkouts={() => setActiveTab('workout')}
             onSaveSleepEntries={handleSaveSleepEntries}
             onDeleteSleepEntry={handleDeleteSleepEntry}
           />
@@ -634,6 +636,7 @@ export default function App() {
             allExercises={allExercises}
             customExercises={visibleCustomExercises}
             templates={visibleTemplates}
+            workouts={visibleWorkouts}
             syncSettings={syncSettings}
             syncState={syncState}
             resolvedApiBaseUrl={resolvedApiBaseUrl}
@@ -652,7 +655,7 @@ export default function App() {
 
       <nav
         aria-label="Основная навигация"
-        className="fixed bottom-0 inset-x-0 z-30 bg-[#111114] border-t border-[#202028] safe-bottom"
+        className="fixed bottom-0 inset-x-0 z-30 bg-[#0E0E12]/[0.96] border-t border-[#202028] safe-bottom"
       >
         <div className="mx-auto grid max-w-lg grid-cols-4 px-1">
           {TAB_ITEMS.map(({ id, label, Icon }) => {

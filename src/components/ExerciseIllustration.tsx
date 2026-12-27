@@ -23,7 +23,8 @@ export interface ExerciseIllustrationProps {
   secondaryMuscles?: MuscleGroup[];
   exerciseId?: string;
   imageUrl?: string;
-  size?: 'sm' | 'md' | 'lg' | 'xl';
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+  animated?: boolean;
   className?: string;
 }
 
@@ -32,6 +33,7 @@ const SIZE_CLASSES: Record<NonNullable<ExerciseIllustrationProps['size']>, strin
   md: 'w-16 h-16',
   lg: 'w-[76px] h-[76px]',
   xl: 'w-28 h-28',
+  '2xl': 'w-44 h-44 sm:w-52 sm:h-52',
 };
 
 const ALL_POSE_RENDERERS: Record<CanonicalExercisePose, PoseRenderer> = {
@@ -48,30 +50,50 @@ export function ExerciseIllustration({
   exerciseId,
   imageUrl,
   size = 'md',
+  animated = false,
   className = '',
 }: ExerciseIllustrationProps) {
   const rawId = useId();
   const uid = `tr-ill-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const [failedUrls, setFailedUrls] = useState<Set<string>>(() => new Set());
 
   const canonicalPose = normalizeExercisePose(pose);
   const label = EXERCISE_POSE_LABELS_RU[pose] ?? EXERCISE_POSE_LABELS_RU[canonicalPose];
   const asset = resolveExerciseImageAsset(exerciseId, imageUrl, pose);
   const sizeClass = SIZE_CLASSES[size];
 
-  if (asset && asset.url !== failedUrl) {
+  const markFailed = (url: string) => {
+    setFailedUrls((prev) => {
+      if (prev.has(url)) return prev;
+      const next = new Set(prev);
+      next.add(url);
+      return next;
+    });
+  };
+
+  let resolvedUrl: string | null = null;
+  if (asset) {
+    const preferredUrl = animated ? asset.url : asset.posterUrl;
+    if (!failedUrls.has(preferredUrl)) {
+      resolvedUrl = preferredUrl;
+    } else if (preferredUrl !== asset.url && !failedUrls.has(asset.url)) {
+      resolvedUrl = asset.url;
+    }
+  }
+
+  if (asset && resolvedUrl) {
     if (asset.surfaceTone === 'light') {
       return (
         <div
           className={`${sizeClass} shrink-0 select-none overflow-hidden rounded-xl bg-[#E4E6EB] p-1 ring-1 ring-white/15 shadow-inner ${className}`}
         >
           <img
-            src={asset.url}
+            src={resolvedUrl}
             alt={label}
-            loading="lazy"
+            loading={animated ? 'eager' : 'lazy'}
             decoding="async"
-            onError={() => setFailedUrl(asset.url)}
-            className="h-full w-full object-contain brightness-[0.93] contrast-[1.05]"
+            onError={() => markFailed(resolvedUrl)}
+            className="h-full w-full object-contain scale-[1.04] brightness-[0.93] contrast-[1.05]"
           />
         </div>
       );
@@ -82,11 +104,11 @@ export function ExerciseIllustration({
         className={`${sizeClass} shrink-0 select-none overflow-hidden rounded-xl bg-[#18181D] ring-1 ring-white/[0.06] ${className}`}
       >
         <img
-          src={asset.url}
+          src={resolvedUrl}
           alt={label}
-          loading="lazy"
+          loading={animated ? 'eager' : 'lazy'}
           decoding="async"
-          onError={() => setFailedUrl(asset.url)}
+          onError={() => markFailed(resolvedUrl)}
           className="h-full w-full object-cover"
         />
       </div>

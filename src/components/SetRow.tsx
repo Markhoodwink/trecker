@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Check, Minus, Plus, Trash2 } from 'lucide-react';
+import { Check, Minus, Plus, Trash2, Trophy } from 'lucide-react';
 import type {
   ExerciseInputMode,
   RirValue,
   WorkoutSet,
 } from '../../shared/types';
+import type { PersonalRecordCheck } from '../lib/analytics';
 import { formatWeightKg } from '../lib/format';
 
 export interface SetRowProps {
@@ -12,6 +13,7 @@ export interface SetRowProps {
   set: WorkoutSet;
   inputMode: ExerciseInputMode;
   weightStep: number;
+  prStatus?: PersonalRecordCheck;
   onChange: (updated: WorkoutSet) => void;
   onRemove: () => void;
 }
@@ -55,6 +57,7 @@ export function SetRow({
   set,
   inputMode,
   weightStep,
+  prStatus,
   onChange,
   onRemove,
 }: SetRowProps) {
@@ -199,19 +202,27 @@ export function SetRow({
           {set.isWarmup ? 'Р' : index + 1}
         </button>
 
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 flex flex-wrap items-center gap-1.5">
           {set.isWarmup ? (
             <p className="text-xs leading-snug text-[#D4D4D8]">
               Разминка — не идёт в рабочий тоннаж
             </p>
           ) : (
-            <p
-              className={`text-xs leading-snug ${
-                set.completed ? 'font-medium text-[#D4D4D8]' : 'text-[#A1A1AA]'
-              }`}
-            >
-              {set.completed ? 'Подход выполнен' : 'Рабочий подход'}
-            </p>
+            <>
+              <p
+                className={`text-xs leading-snug ${
+                  set.completed ? 'font-medium text-[#D4D4D8]' : 'text-[#A1A1AA]'
+                }`}
+              >
+                {set.completed ? 'Подход выполнен' : 'Рабочий подход'}
+              </p>
+              {prStatus?.isPR && set.completed && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#F59E0B]/55 bg-[#7F1D1D]/45 px-2 py-0.5 text-[10px] font-semibold leading-none text-[#FDE68A]">
+                  <Trophy size={11} strokeWidth={2} className="text-[#F59E0B] shrink-0" aria-hidden="true" />
+                  Рекорд
+                </span>
+              )}
+            </>
           )}
         </div>
 

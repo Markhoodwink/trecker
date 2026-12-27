@@ -1,4 +1,5 @@
-import { useId, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent } from 'react';
+import { MousePointerClick } from 'lucide-react';
 import {
   MUSCLE_STATUS_COLORS,
   MUSCLE_STATUS_LABELS_RU,
@@ -32,15 +33,30 @@ const STATUS_TINT: Record<
   MuscleReadinessStatus,
   { color: string; colorOpacity: number; screenOpacity: number }
 > = {
-  overloaded: { color: '#EF4444', colorOpacity: 0.8, screenOpacity: 0.24 },
-  recovering: { color: '#F59E0B', colorOpacity: 0.72, screenOpacity: 0.18 },
-  ready: { color: '#4ADE80', colorOpacity: 0.48, screenOpacity: 0.12 },
+  overloaded: { color: '#EF4444', colorOpacity: 0.72, screenOpacity: 0.18 },
+  recovering: { color: '#F59E0B', colorOpacity: 0.64, screenOpacity: 0.14 },
+  ready: { color: '#4ADE80', colorOpacity: 0.44, screenOpacity: 0.1 },
   fresh: { color: 'transparent', colorOpacity: 0, screenOpacity: 0 },
 };
 
-function sanitizeId(raw: string): string {
-  return raw.replace(/[^a-zA-Z0-9-]/g, '');
-}
+const HOTSPOT_MARKERS: Array<{ muscle: MuscleGroup; x: number; y: number }> = [
+  // Спереди
+  { muscle: 'shoulders', x: 426, y: 444 },
+  { muscle: 'chest', x: 542, y: 466 },
+  { muscle: 'biceps', x: 404, y: 580 },
+  { muscle: 'forearms', x: 352, y: 770 },
+  { muscle: 'abs', x: 617, y: 680 },
+  { muscle: 'quads', x: 524, y: 996 },
+  { muscle: 'calves', x: 516, y: 1380 },
+  // Сзади
+  { muscle: 'shoulders', x: 1492, y: 444 },
+  { muscle: 'back', x: 1686, y: 540 },
+  { muscle: 'triceps', x: 1466, y: 584 },
+  { muscle: 'forearms', x: 1418, y: 770 },
+  { muscle: 'glutes', x: 1606, y: 870 },
+  { muscle: 'hamstrings', x: 1592, y: 1080 },
+  { muscle: 'calves', x: 1580, y: 1380 },
+];
 
 function pluralSetsRu(count: number): string {
   const abs = Math.abs(Math.floor(count));
@@ -56,10 +72,14 @@ function buildMuscleAriaLabel(analysis: MuscleAnalysis): string {
   return `${analysis.labelRu} — ${analysis.statusLabelRu}, ${sets} раб. ${pluralSetsRu(sets)}`;
 }
 
-interface AllZonesProps {
+interface InteractiveHitboxesProps {
   zones: MuscleZoneDefinition[];
   muscles: Record<MuscleGroup, MuscleAnalysis>;
   selectedMuscle: MuscleGroup | null;
+  hoveredMuscle: MuscleGroup | null;
+  pressedMuscle: MuscleGroup | null;
+  onHoverMuscle: (muscle: MuscleGroup | null) => void;
+  onPressMuscle: (muscle: MuscleGroup | null) => void;
   onSelectMuscle: (muscle: MuscleGroup) => void;
 }
 
@@ -67,19 +87,34 @@ function InteractiveHitboxes({
   zones,
   muscles,
   selectedMuscle,
+  hoveredMuscle,
+  pressedMuscle,
+  onHoverMuscle,
+  onPressMuscle,
   onSelectMuscle,
-}: AllZonesProps) {
+}: InteractiveHitboxesProps) {
   return (
     <>
       {zones.map((zone, idx) => {
         const analysis = muscles[zone.muscle];
         const selected = selectedMuscle === zone.muscle;
+        const hovered = hoveredMuscle === zone.muscle;
+        const pressed = pressedMuscle === zone.muscle;
+
         const handleKeyDown = (event: KeyboardEvent<SVGGElement>) => {
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
             onSelectMuscle(zone.muscle);
           }
         };
+
+        const strokeColor = selected
+          ? 'rgba(244,244,245,0.82)'
+          : hovered || pressed
+            ? 'rgba(255,255,255,0.65)'
+            : 'none';
+        const strokeWidth = selected || hovered || pressed ? 6 : 0;
+        const fillOpacity = pressed ? 0.18 : hovered ? 0.09 : 0;
 
         return (
           <g
@@ -90,17 +125,25 @@ function InteractiveHitboxes({
             aria-pressed={selected}
             onClick={() => onSelectMuscle(zone.muscle)}
             onKeyDown={handleKeyDown}
+            onMouseEnter={() => onHoverMuscle(zone.muscle)}
+            onMouseLeave={() => onHoverMuscle(null)}
+            onPointerDown={() => onPressMuscle(zone.muscle)}
+            onPointerUp={() => onPressMuscle(null)}
+            onPointerCancel={() => onPressMuscle(null)}
+            onPointerLeave={() => onPressMuscle(null)}
+            onFocus={() => onHoverMuscle(zone.muscle)}
+            onBlur={() => onHoverMuscle(null)}
             className="cursor-pointer focus:outline-none"
-            style={{ touchAction: 'manipulation' }}
+            style={{ touchAction: 'pan-y' }}
           >
-            {zone.paths.map((d, idx) => (
+            {zone.paths.map((d, pIdx) => (
               <path
-                key={idx}
+                key={pIdx}
                 d={d}
-                fill="rgba(0,0,0,0)"
-                stroke={selected ? '#F4F4F5' : 'none'}
-                strokeOpacity={selected ? 0.78 : 0}
-                strokeWidth={selected ? 6 : 0}
+                fill={fillOpacity > 0 ? '#FFFFFF' : 'rgba(0,0,0,0)'}
+                fillOpacity={fillOpacity}
+                stroke={strokeColor}
+                strokeWidth={strokeWidth}
                 strokeLinejoin="round"
               />
             ))}
@@ -116,16 +159,25 @@ export function BodyMap({
   selectedMuscle = null,
   onSelectMuscle,
 }: BodyMapProps) {
-  const reactId = sanitizeId(useId());
-  const blurFilterId = `bm-soft-${reactId}`;
+  const [hoveredMuscle, setHoveredMuscle] = useState<MuscleGroup | null>(null);
+  const [pressedMuscle, setPressedMuscle] = useState<MuscleGroup | null>(null);
 
   const allZones = [...FRONT_MUSCLE_ZONES, ...BACK_MUSCLE_ZONES];
   const activeZones = allZones.filter(
     (zone) => muscles[zone.muscle].status !== 'fresh',
   );
+  const spotlightMuscle = hoveredMuscle ?? selectedMuscle;
+  const spotlightAnalysis = spotlightMuscle ? muscles[spotlightMuscle] : null;
 
   return (
     <div className="bg-[#15151A] border border-[#26262F] rounded-2xl p-3.5 w-full shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_4px_16px_rgba(0,0,0,0.32)]">
+      <div className="flex items-center justify-center mb-2">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#2A2A34] bg-[#1B1B22] px-2.5 py-1 text-[11px] font-medium text-[#A1A1AA]">
+          <MousePointerClick size={12} strokeWidth={1.85} className="text-[#EF4444] shrink-0" aria-hidden="true" />
+          Нажми на мышцу для разбора
+        </span>
+      </div>
+
       <div className="grid grid-cols-2 text-center text-[11px] font-medium text-[#71717A] mb-1">
         <span>Спереди</span>
         <span>Сзади</span>
@@ -133,7 +185,10 @@ export function BodyMap({
 
       <div
         className="relative w-full overflow-hidden rounded-xl bg-[#15161A]"
-        style={{ aspectRatio: `${BODY_MAP_IMAGE_WIDTH} / ${BODY_MAP_IMAGE_HEIGHT}` }}
+        style={{
+          aspectRatio: `${BODY_MAP_IMAGE_WIDTH} / ${BODY_MAP_IMAGE_HEIGHT}`,
+          contain: 'layout paint',
+        }}
       >
         <img
           src="/body-map-base.png"
@@ -146,27 +201,12 @@ export function BodyMap({
           viewBox={BODY_MAP_VIEWBOX}
           preserveAspectRatio="none"
           className="absolute inset-0 h-full w-full select-none"
+          style={{ touchAction: 'pan-y' }}
           role="group"
           aria-label="Интерактивная карта мышц"
         >
-          <defs>
-            <filter
-              id={blurFilterId}
-              x="-12%"
-              y="-12%"
-              width="124%"
-              height="124%"
-            >
-              <feGaussianBlur stdDeviation="16" />
-            </filter>
-          </defs>
-
-          {/* Цветовое тонирование 3D-мышц с сохранением рельефа волокон */}
-          <g
-            style={{ mixBlendMode: 'color' }}
-            filter={`url(#${blurFilterId})`}
-            pointerEvents="none"
-          >
+          {/* Цветовое тонирование 3D-мышц без SVG-размытия для 60–120 FPS на телефоне */}
+          <g style={{ mixBlendMode: 'color' }} pointerEvents="none">
             {activeZones.map((zone, idx) => {
               const tint = STATUS_TINT[muscles[zone.muscle].status];
               return (
@@ -183,12 +223,7 @@ export function BodyMap({
             })}
           </g>
 
-          {/* Лёгкий световой акцент для выразительности на тёмном фоне */}
-          <g
-            style={{ mixBlendMode: 'screen' }}
-            filter={`url(#${blurFilterId})`}
-            pointerEvents="none"
-          >
+          <g style={{ mixBlendMode: 'screen' }} pointerEvents="none">
             {activeZones.map((zone, idx) => {
               const tint = STATUS_TINT[muscles[zone.muscle].status];
               return (
@@ -210,9 +245,68 @@ export function BodyMap({
             zones={allZones}
             muscles={muscles}
             selectedMuscle={selectedMuscle}
+            hoveredMuscle={hoveredMuscle}
+            pressedMuscle={pressedMuscle}
+            onHoverMuscle={setHoveredMuscle}
+            onPressMuscle={setPressedMuscle}
             onSelectMuscle={onSelectMuscle}
           />
+
+          {/* Аккуратные маркеры интерактивных зон */}
+          <g pointerEvents="none" aria-hidden="true">
+            {HOTSPOT_MARKERS.map((marker, idx) => {
+              const status = muscles[marker.muscle].status;
+              const isHighlighted =
+                spotlightMuscle === marker.muscle || pressedMuscle === marker.muscle;
+              const dotColor =
+                status === 'fresh' ? '#D4D4D8' : MUSCLE_STATUS_COLORS[status];
+
+              return (
+                <g key={`dot-${marker.muscle}-${idx}`}>
+                  <circle
+                    cx={marker.x}
+                    cy={marker.y}
+                    r={isHighlighted ? 34 : 26}
+                    fill="#09090B"
+                    fillOpacity={isHighlighted ? 0.85 : 0.62}
+                    stroke={isHighlighted ? '#F4F4F5' : dotColor}
+                    strokeOpacity={isHighlighted ? 0.95 : 0.72}
+                    strokeWidth={isHighlighted ? 5 : 4}
+                  />
+                  <circle
+                    cx={marker.x}
+                    cy={marker.y}
+                    r={isHighlighted ? 14 : 11}
+                    fill={dotColor}
+                    fillOpacity={status === 'fresh' ? 0.85 : 1}
+                  />
+                </g>
+              );
+            })}
+          </g>
         </svg>
+      </div>
+
+      {/* Статусная строка интерактивного выбора */}
+      <div className="mt-2.5 flex justify-center">
+        <div className="inline-flex min-h-[28px] max-w-full items-center gap-1.5 rounded-full border border-[#26262F] bg-[#1B1B22] px-3 py-1 text-[11px] leading-tight text-[#D4D4D8]">
+          {spotlightAnalysis ? (
+            <>
+              <span
+                className="h-2 w-2 rounded-full shrink-0"
+                style={{ backgroundColor: spotlightAnalysis.color }}
+                aria-hidden="true"
+              />
+              <span className="truncate">
+                {spotlightAnalysis.labelRu} · {spotlightAnalysis.statusLabelRu} — нажми для деталей
+              </span>
+            </>
+          ) : (
+            <span className="truncate text-[#A1A1AA]">
+              Выбери зону на фигуре, чтобы посмотреть объём и восстановление
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Легенда из 4 состояний */}

@@ -3,12 +3,14 @@ import { Dumbbell, Plus, Zap } from 'lucide-react';
 import {
   MUSCLE_LABELS_RU,
   type DailyWorkingSetsPoint,
+  type ExerciseDefinition,
   type MuscleGroup,
   type SleepEntry,
   type SmartOverviewSummary,
   type WeeklyOverviewMetrics,
   type WorkoutTemplate,
 } from '../../shared/types';
+import { getTemplatesForMuscle } from '../lib/analytics';
 import { formatDurationMinRu, formatTonnageKg } from '../lib/format';
 import { BodyMap } from './BodyMap';
 import { MuscleDetailSheet } from './MuscleDetailSheet';
@@ -19,11 +21,13 @@ export interface OverviewViewProps {
   overview: SmartOverviewSummary;
   weeklyMetrics: WeeklyOverviewMetrics;
   templates: WorkoutTemplate[];
+  allExercises: ExerciseDefinition[];
   sleepEntries: SleepEntry[];
   hasActiveDraft: boolean;
   onStartFromTemplate: (template: WorkoutTemplate) => void;
   onStartEmptyWorkout: () => void;
   onResumeWorkout: () => void;
+  onOpenWorkouts?: () => void;
   onSaveSleepEntries: (entries: SleepEntry[]) => void;
   onDeleteSleepEntry: (id: string) => void;
 }
@@ -228,11 +232,13 @@ export function OverviewView({
   overview,
   weeklyMetrics,
   templates,
+  allExercises,
   sleepEntries,
   hasActiveDraft,
   onStartFromTemplate,
   onStartEmptyWorkout,
   onResumeWorkout,
+  onOpenWorkouts,
   onSaveSleepEntries,
   onDeleteSleepEntry,
 }: OverviewViewProps) {
@@ -253,6 +259,13 @@ export function OverviewView({
   }, [sleepEntries]);
 
   const selectedAnalysis = selectedMuscle ? overview.muscles[selectedMuscle] : null;
+  const recommendedTemplates = useMemo(
+    () =>
+      selectedMuscle
+        ? getTemplatesForMuscle(selectedMuscle, activeTemplates, allExercises)
+        : [],
+    [selectedMuscle, activeTemplates, allExercises],
+  );
   const hasSleepData = overview.sleep.avgDurationMin !== null;
   const avgSleepMin = overview.sleep.avgDurationMin ?? 0;
   const latestSleepMin = overview.sleep.latestEntry?.durationMin ?? avgSleepMin;
@@ -492,6 +505,19 @@ export function OverviewView({
       {/* Модальные окна */}
       <MuscleDetailSheet
         analysis={selectedAnalysis}
+        recommendedTemplates={recommendedTemplates}
+        onStartTemplate={(template) => {
+          setSelectedMuscle(null);
+          onStartFromTemplate(template);
+        }}
+        onOpenWorkoutsForMuscle={
+          onOpenWorkouts
+            ? () => {
+                setSelectedMuscle(null);
+                onOpenWorkouts();
+              }
+            : undefined
+        }
         onClose={() => setSelectedMuscle(null)}
       />
       <SleepModal

@@ -244,7 +244,7 @@ export function ExercisePickerModal({
                     key={exercise.id}
                     type="button"
                     onClick={() => handleSelect(exercise)}
-                    className="card-elevated flex min-h-[84px] w-full items-center gap-3 rounded-2xl p-2.5 text-left transition-colors hover:border-[#3F3F46]"
+                    className="list-card-virtual card-elevated flex min-h-[84px] w-full items-center gap-3 rounded-2xl p-2.5 text-left transition-colors hover:border-[#3F3F46]"
                   >
                     <ExerciseIllustration
                       pose={exercise.pose}

@@ -1,6 +1,7 @@
 import {
   normalizeExercisePose,
   type CanonicalExercisePose,
+  type ExerciseDefinition,
   type ExercisePose,
 } from '../../shared/types';
 
@@ -8,12 +9,22 @@ export type ExerciseImageSurfaceTone = 'light' | 'dark';
 
 export interface ExerciseImageAsset {
   url: string;
+  posterUrl: string;
   surfaceTone: ExerciseImageSurfaceTone;
 }
 
+function toExercisePosterUrl(url: string): string {
+  if (/^\/exercises\/[^/]+\.gif$/i.test(url)) {
+    return url.replace(/^\/exercises\//i, '/exercises/posters/');
+  }
+  return url;
+}
+
 function lightGif(fileName: string): ExerciseImageAsset {
+  const url = `/exercises/${fileName}`;
   return {
-    url: `/exercises/${fileName}`,
+    url,
+    posterUrl: toExercisePosterUrl(url),
     surfaceTone: 'light',
   };
 }
@@ -168,6 +179,7 @@ export function resolveExerciseImageAsset(
   if (trimmedCustom) {
     return {
       url: trimmedCustom,
+      posterUrl: toExercisePosterUrl(trimmedCustom),
       surfaceTone: 'dark',
     };
   }
@@ -186,4 +198,21 @@ export function resolveExerciseImageUrl(
   pose?: ExercisePose,
 ): string | null {
   return resolveExerciseImageAsset(exerciseId, customImageUrl, pose)?.url ?? null;
+}
+
+export function resolveExercisePosterUrl(
+  exerciseOrId?: string | Pick<ExerciseDefinition, 'id' | 'imageUrl' | 'pose'>,
+  customImageUrl?: string,
+  pose?: ExercisePose,
+): string | null {
+  if (exerciseOrId && typeof exerciseOrId === 'object') {
+    return (
+      resolveExerciseImageAsset(
+        exerciseOrId.id,
+        exerciseOrId.imageUrl,
+        exerciseOrId.pose,
+      )?.posterUrl ?? null
+    );
+  }
+  return resolveExerciseImageAsset(exerciseOrId, customImageUrl, pose)?.posterUrl ?? null;
 }

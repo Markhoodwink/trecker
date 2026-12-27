@@ -1,4 +1,4 @@
-const CACHE_NAME = 'trecker-v1.2.0';
+const CACHE_NAME = 'trecker-v1.3.0';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -72,7 +72,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Медиа упражнений и 3D-карта тела: runtime cache-first для работы офлайн
+  // Медиа упражнений (/exercises/*, /exercises/posters/*) и 3D-карта тела: runtime cache-first для работы офлайн
   if (
     url.pathname.startsWith('/exercises/') ||
     url.pathname === '/body-map-base.png'

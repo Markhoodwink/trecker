@@ -118,9 +118,9 @@ describe('App shell', () => {
     expect(text).toContain('Жим штанги лёжа');
     expect(text).toContain('Болгарские выпады с гантелями');
 
-    // Все иллюстрации упражнений указывают на локальные файлы в /exercises/
+    // Все иллюстрации упражнений в списке используют лёгкие статичные постеры /exercises/posters/
     const exerciseImgs = Array.from(container.querySelectorAll('img')).filter((img) =>
-      img.getAttribute('src')?.startsWith('/exercises/'),
+      img.getAttribute('src')?.startsWith('/exercises/posters/'),
     );
     expect(exerciseImgs.length).toBeGreaterThanOrEqual(60);
 
@@ -133,6 +133,68 @@ describe('App shell', () => {
     expect(hyperCard).toBeDefined();
     const ownWeightMatches = hyperCard?.textContent?.match(/Свой вес/g) ?? [];
     expect(ownWeightMatches).toHaveLength(1);
+
+    // Тап по карточке упражнения открывает шторку техники с живым GIF (не постером)
+    const benchCard = Array.from(container.querySelectorAll('div[role="button"]')).find((el) =>
+      el.textContent?.includes('Жим штанги лёжа'),
+    ) as HTMLDivElement;
+    expect(benchCard).toBeDefined();
+
+    await act(async () => {
+      benchCard.click();
+    });
+
+    const dialog = container.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.textContent).toContain('Ещё нет записей по этому упражнению');
+    const detailImgSrc = dialog?.querySelector('img')?.getAttribute('src') ?? '';
+    expect(detailImgSrc).toMatch(/^\/exercises\/[^/]+\.gif$/);
+    expect(detailImgSrc).not.toContain('/posters/');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('3D-карта тела показывает подсказку, открывает разбор мышцы и запускает подходящий шаблон', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    expect(container.textContent).toContain('Нажми на мышцу для разбора');
+
+    const chestZone = container.querySelector('g[role="button"][aria-label^="Грудь —"]') as SVGGElement;
+    expect(chestZone).not.toBeNull();
+
+    await act(async () => {
+      chestZone.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+
+    const sheet = container.querySelector('[role="dialog"]');
+    expect(sheet).not.toBeNull();
+    expect(sheet?.textContent).toContain('Грудь');
+
+    const trainBtn = Array.from(sheet?.querySelectorAll('button') ?? []).find((btn) =>
+      btn.textContent?.includes('Тренировать:'),
+    ) as HTMLButtonElement;
+    expect(trainBtn).toBeDefined();
+    expect(trainBtn.textContent).toContain('Грудь и трицепс');
+
+    await act(async () => {
+      trainBtn.click();
+    });
+
+    const workoutTab = Array.from(
+      container.querySelectorAll('nav[aria-label="Основная навигация"] button'),
+    ).find((btn) => btn.textContent?.trim() === 'Тренировка');
+    expect(workoutTab?.getAttribute('aria-current')).toBe('page');
+    const titleInput = container.querySelector('#workout-title-input') as HTMLInputElement;
+    expect(titleInput?.value).toBe('Грудь и трицепс');
 
     await act(async () => {
       root.unmount();

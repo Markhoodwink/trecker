@@ -23,9 +23,14 @@ import {
   calculateE1RmKg,
   computeSleepRecoverySummary,
   computeSmartOverview,
+  getExerciseLastSession,
+  getExercisePersonalBests,
   getExerciseProgressSeries,
   getLastExercisePerformance,
+  getTemplatesForMuscle,
   getWeeklyOverviewMetrics,
+  getWorkoutPersonalRecords,
+  isSetPersonalRecord,
 } from './analytics';
 import {
   formatDateRu,
@@ -576,5 +581,142 @@ describe('Аналитика тренировок и восстановлени�
       makeOnDate('b1', 2026, 11, 10), // пропущены текущая и прошлая недели
     ];
     expect(getWeeklyOverviewMetrics(broken, localNow).streakWeeks).toBe(0);
+  });
+
+  it('определяет личные рекорды (PR) без ложных срабатываний на разминке и первой сессии', () => {
+    const emptyBests = getExercisePersonalBests('barbell-bench-press', []);
+    expect(emptyBests.hasHistory).toBe(false);
+    expect(
+      isSetPersonalRecord(
+        { id: 's1', weightKg: 100, reps: 5, rir: 1, isWarmup: false, completed: true },
+        { inputMode: 'weighted' },
+        emptyBests,
+      ),
+    ).toEqual({ isPR: false });
+
+    const history: WorkoutSession[] = [
+      {
+        id: 'w-prev',
+        title: 'Грудь',
+        startedAt: '2026-12-20T10:00:00.000Z',
+        finishedAt: '2026-12-20T11:00:00.000Z',
+        updatedAt: '2026-12-20T11:00:00.000Z',
+        exercises: [
+          {
+            id: 'l-1',
+            exerciseId: 'barbell-bench-press',
+            sets: [
+              // Разминка с большим весом не должна портить базу
+              { id: 'w-s', weightKg: 120, reps: 2, rir: 3, isWarmup: true, completed: true },
+              // Невыполненный подход тоже игнорируется
+              { id: 'u-s', weightKg: 110, reps: 5, rir: 2, isWarmup: false, completed: false },
+              { id: 'ok-1', weightKg: 80, reps: 8, rir: 2, isWarmup: false, completed: true },
+            ],
+          },
+          {
+            id: 'l-2',
+            exerciseId: 'pullup-wide',
+            sets: [
+              { id: 'bw-1', weightKg: 0, reps: 10, rir: 1, isWarmup: false, completed: true },
+            ],
+          },
+        ],
+      },
+    ];
+
+    const benchBests = getExercisePersonalBests('barbell-bench-press', history);
+    expect(benchBests.hasHistory).toBe(true);
+    expect(benchBests.bestWeight).toBe(80);
+    expect(benchBests.bestE1RM).toBe(calculateE1RmKg(80, 8));
+
+    // Разминка и невыполненный подход не дают PR
+    expect(
+      isSetPersonalRecord(
+        { id: 'x1', weightKg: 90, reps: 5, rir: 1, isWarmup: true, completed: true },
+        { inputMode: 'weighted' },
+        benchBests,
+      ).isPR,
+    ).toBe(false);
+    expect(
+      isSetPersonalRecord(
+        { id: 'x2', weightKg: 90, reps: 5, rir: 1, isWarmup: false, completed: false },
+        { inputMode: 'weighted' },
+        benchBests,
+      ).isPR,
+    ).toBe(false);
+
+    // Новый рабочий вес
+    expect(
+      isSetPersonalRecord(
+        { id: 'x3', weightKg: 82.5, reps: 6, rir: 2, isWarmup: false, completed: true },
+        { inputMode: 'weighted' },
+        benchBests,
+      ),
+    ).toEqual({ isPR: true, kind: 'weight' });
+
+    // Тот же вес, но больше повторов -> новый расчётный 1ПМ
+    expect(
+      isSetPersonalRecord(
+        { id: 'x4', weightKg: 80, reps: 10, rir: 1, isWarmup: false, completed: true },
+        { inputMode: 'weighted' },
+        benchBests,
+      ),
+    ).toEqual({ isPR: true, kind: 'e1rm' });
+
+    // Свой вес: больше повторов -> reps PR
+    const pullupBests = getExercisePersonalBests('pullup-wide', history);
+    expect(
+      isSetPersonalRecord(
+        { id: 'bw-2', weightKg: 0, reps: 12, rir: 1, isWarmup: false, completed: true },
+        { inputMode: 'bodyweight' },
+        pullupBests,
+      ),
+    ).toEqual({ isPR: true, kind: 'reps' });
+
+    // Свой вес с доп. весом -> weight PR
+    expect(
+      isSetPersonalRecord(
+        { id: 'bw-3', weightKg: 5, reps: 8, rir: 2, isWarmup: false, completed: true },
+        { inputMode: 'bodyweight' },
+        pullupBests,
+      ),
+    ).toEqual({ isPR: true, kind: 'weight' });
+
+    // Сводка PR по тренировке оставляет по одному лучшему рекорду на упражнение
+    const summaryPrs = getWorkoutPersonalRecords(
+      {
+        id: 'w-curr',
+        exercises: [
+          {
+            id: 'lc-1',
+            exerciseId: 'barbell-bench-press',
+            sets: [
+              { id: 'c1', weightKg: 80, reps: 10, rir: 1, isWarmup: false, completed: true },
+              { id: 'c2', weightKg: 85, reps: 5, rir: 1, isWarmup: false, completed: true },
+            ],
+          },
+        ],
+      },
+      history,
+      BUILT_IN_EXERCISES,
+    );
+    expect(summaryPrs).toHaveLength(1);
+    expect(summaryPrs[0]?.kind).toBe('weight');
+    expect(summaryPrs[0]?.exerciseName).toBe('Жим штанги лёжа');
+
+    const lastBench = getExerciseLastSession('barbell-bench-press', history, 'weighted');
+    expect(lastBench?.sets).toHaveLength(1);
+    expect(lastBench?.setLabels[0]).toContain('80 × 8');
+  });
+
+  it('getTemplatesForMuscle ранжирует шаблоны с приоритетом основных мышц', () => {
+    const chestRanked = getTemplatesForMuscle('chest', BUILT_IN_TEMPLATES, BUILT_IN_EXERCISES);
+    expect(chestRanked.length).toBeGreaterThan(0);
+    expect(chestRanked[0]?.template.name).toBe('Грудь и трицепс');
+    expect(chestRanked[0]?.primaryHits).toBeGreaterThan(0);
+
+    const legsRanked = getTemplatesForMuscle('quads', BUILT_IN_TEMPLATES, BUILT_IN_EXERCISES);
+    expect(legsRanked.length).toBeGreaterThan(0);
+    expect(legsRanked[0]?.score).toBeGreaterThanOrEqual(legsRanked[legsRanked.length - 1]?.score ?? 0);
   });
 });

@@ -19,6 +19,7 @@ import {
   type WeeklyOverviewMetrics,
   type WorkoutSession,
   type WorkoutSet,
+  type WorkoutTemplate,
 } from '../../shared/types';
 import { BUILT_IN_EXERCISES } from '../data/exercises';
 import {
@@ -801,4 +802,170 @@ export function getExerciseProgressSeries(
   }
 
   return points;
+}
+
+export interface ExercisePersonalBests {
+  bestWeight: number | null;
+  bestE1RM: number | null;
+  bestReps: number | null;
+  hasHistory: boolean;
+}
+export type PersonalRecordKind = 'weight' | 'e1rm' | 'reps';
+export interface PersonalRecordCheck { isPR: boolean; kind?: PersonalRecordKind; }
+export interface WorkoutPersonalRecordItem {
+  exerciseId: string;
+  exerciseName: string;
+  kind: PersonalRecordKind;
+  setLabel: string;
+}
+export interface ExerciseLastSessionSummary {
+  date: string;
+  sets: WorkoutSet[];
+  setLabels: string[];
+  bestSet: WorkoutSet;
+}
+export interface RankedMuscleTemplate {
+  template: WorkoutTemplate;
+  score: number;
+  primaryHits: number;
+  secondaryHits: number;
+}
+
+const PR_KIND_PRIORITY: Record<PersonalRecordKind, number> = { weight: 3, e1rm: 2, reps: 1 };
+
+export function getExercisePersonalBests(
+  exerciseId: string,
+  workouts: WorkoutSession[],
+  excludeWorkoutId?: string,
+): ExercisePersonalBests {
+  let bestWeight: number | null = null;
+  let bestE1RM: number | null = null;
+  let bestReps: number | null = null;
+  let hasHistory = false;
+  for (const workout of workouts) {
+    if (workout.deletedAt || (excludeWorkoutId && workout.id === excludeWorkoutId)) continue;
+    for (const log of workout.exercises) {
+      if (log.exerciseId !== exerciseId) continue;
+      for (const set of log.sets) {
+        if (!isWorkingSet(set)) continue;
+        hasHistory = true;
+        if (set.weightKg > 0 && (bestWeight === null || set.weightKg > bestWeight)) bestWeight = set.weightKg;
+        const e1rm = calculateE1RmKg(set.weightKg, set.reps);
+        if (e1rm !== null && (bestE1RM === null || e1rm > bestE1RM)) bestE1RM = e1rm;
+        if (bestReps === null || set.reps > bestReps) bestReps = set.reps;
+      }
+    }
+  }
+  return { bestWeight, bestE1RM, bestReps, hasHistory };
+}
+
+export function isSetPersonalRecord(
+  set: WorkoutSet,
+  exercise: Pick<ExerciseDefinition, 'inputMode'>,
+  priorBests: ExercisePersonalBests,
+): PersonalRecordCheck {
+  if (!priorBests.hasHistory || !isWorkingSet(set)) return { isPR: false };
+  if (exercise.inputMode === 'weighted') {
+    if (set.weightKg > 0 && priorBests.bestWeight !== null && set.weightKg > priorBests.bestWeight) {
+      return { isPR: true, kind: 'weight' };
+    }
+    const e1rm = calculateE1RmKg(set.weightKg, set.reps);
+    if (e1rm !== null && priorBests.bestE1RM !== null && e1rm > priorBests.bestE1RM) {
+      return { isPR: true, kind: 'e1rm' };
+    }
+    return { isPR: false };
+  }
+  if (exercise.inputMode === 'bodyweight') {
+    if (set.weightKg > 0 && (priorBests.bestWeight === null || set.weightKg > priorBests.bestWeight)) {
+      return { isPR: true, kind: 'weight' };
+    }
+    if (set.weightKg === 0 && priorBests.bestReps !== null && set.reps > priorBests.bestReps) {
+      return { isPR: true, kind: 'reps' };
+    }
+    return { isPR: false };
+  }
+  if (
+    priorBests.bestReps !== null &&
+    set.reps > priorBests.bestReps &&
+    (priorBests.bestWeight === null || set.weightKg <= priorBests.bestWeight)
+  ) {
+    return { isPR: true, kind: 'reps' };
+  }
+  return { isPR: false };
+}
+
+export function getWorkoutPersonalRecords(
+  workout: Pick<WorkoutSession, 'id' | 'exercises'>,
+  previousWorkouts: WorkoutSession[],
+  exercises: ExerciseDefinition[],
+): WorkoutPersonalRecordItem[] {
+  const exerciseMap = new Map(exercises.map((ex) => [ex.id, ex]));
+  const bestByExercise = new Map<string, WorkoutPersonalRecordItem>();
+  for (const log of workout.exercises) {
+    const def = exerciseMap.get(log.exerciseId);
+    if (!def) continue;
+    const priorBests = getExercisePersonalBests(log.exerciseId, previousWorkouts, workout.id);
+    if (!priorBests.hasHistory) continue;
+    for (const set of log.sets) {
+      const check = isSetPersonalRecord(set, def, priorBests);
+      if (!check.isPR || !check.kind) continue;
+      const existing = bestByExercise.get(log.exerciseId);
+      if (!existing || PR_KIND_PRIORITY[check.kind] > PR_KIND_PRIORITY[existing.kind]) {
+        bestByExercise.set(log.exerciseId, {
+          exerciseId: log.exerciseId,
+          exerciseName: def.name,
+          kind: check.kind,
+          setLabel: formatSetBriefRu(set, def.inputMode),
+        });
+      }
+    }
+  }
+  return Array.from(bestByExercise.values());
+}
+
+export function getExerciseLastSession(
+  exerciseId: string,
+  workouts: WorkoutSession[],
+  inputMode: ExerciseInputMode = 'weighted',
+): ExerciseLastSessionSummary | null {
+  const ordered = workouts.filter((w) => !w.deletedAt).sort((a, b) => getWorkoutFinishedMs(b) - getWorkoutFinishedMs(a));
+  for (const workout of ordered) {
+    const log = workout.exercises.find((e) => e.exerciseId === exerciseId);
+    if (!log) continue;
+    const workingSets = log.sets.filter(isWorkingSet);
+    if (workingSets.length === 0) continue;
+    const bestSet = pickBestSet(workingSets, inputMode) ?? workingSets[workingSets.length - 1];
+    return {
+      date: workout.finishedAt || workout.startedAt,
+      sets: workingSets,
+      setLabels: workingSets.map((s) => formatSetBriefRu(s, inputMode)),
+      bestSet,
+    };
+  }
+  return null;
+}
+
+export function getTemplatesForMuscle(
+  muscleId: MuscleGroup,
+  templates: WorkoutTemplate[],
+  exercises: ExerciseDefinition[],
+): RankedMuscleTemplate[] {
+  const exerciseMap = new Map(exercises.map((ex) => [ex.id, ex]));
+  const ranked: RankedMuscleTemplate[] = [];
+  for (const template of templates) {
+    if (template.deletedAt) continue;
+    let primaryHits = 0;
+    let secondaryHits = 0;
+    for (const item of template.items) {
+      const def = exerciseMap.get(item.exerciseId);
+      if (!def) continue;
+      if (def.primaryMuscles.includes(muscleId)) primaryHits += 1;
+      else if (def.secondaryMuscles.includes(muscleId)) secondaryHits += 1;
+    }
+    const score = primaryHits * 3 + secondaryHits;
+    if (score > 0) ranked.push({ template, score, primaryHits, secondaryHits });
+  }
+  return ranked.sort((a, b) =>
+    b.score !== a.score ? b.score - a.score : b.primaryHits !== a.primaryHits ? b.primaryHits - a.primaryHits : a.template.name.localeCompare(b.template.name, 'ru'),
+  );
 }

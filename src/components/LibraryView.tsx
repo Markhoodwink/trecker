@@ -10,11 +10,13 @@ import {
   type SyncRuntimeState,
   type SyncSettings,
   type TreckerDatabaseSnapshot,
+  type WorkoutSession,
   type WorkoutTemplate,
 } from '../../shared/types';
 import { APP_VERSION, CHANGELOG } from '../data/changelog';
 import { formatDateRu } from '../lib/format';
 import { CustomExerciseModal } from './CustomExerciseModal';
+import { ExerciseDetailModal } from './ExerciseDetailModal';
 import { ExerciseIllustration } from './ExerciseIllustration';
 import { TemplateEditorModal } from './TemplateEditorModal';
 import { TemplateMusclePreview } from './TemplateMusclePreview';
@@ -23,6 +25,7 @@ export interface LibraryViewProps {
   allExercises: ExerciseDefinition[];
   customExercises: CustomExercise[];
   templates: WorkoutTemplate[];
+  workouts: WorkoutSession[];
   syncSettings: SyncSettings;
   syncState: SyncRuntimeState;
   resolvedApiBaseUrl: string;
@@ -98,6 +101,7 @@ export function LibraryView({
   allExercises,
   customExercises,
   templates,
+  workouts,
   syncSettings,
   syncState,
   resolvedApiBaseUrl,
@@ -117,6 +121,7 @@ export function LibraryView({
   const [customModalOpen, setCustomModalOpen] = useState(false);
   const [editingExercise, setEditingExercise] = useState<CustomExercise | null>(null);
   const [confirmDeleteExId, setConfirmDeleteExId] = useState<string | null>(null);
+  const [selectedExerciseDetail, setSelectedExerciseDetail] = useState<ExerciseDefinition | null>(null);
   const [tplModalOpen, setTplModalOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<WorkoutTemplate | null>(null);
   const [confirmDeleteTplId, setConfirmDeleteTplId] = useState<string | null>(null);
@@ -292,7 +297,16 @@ export function LibraryView({
                 return (
                   <div
                     key={ex.id}
-                    className="bg-[#15151A] border border-[#26262F] rounded-2xl p-3 space-y-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_4px_16px_rgba(0,0,0,0.32)]"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setSelectedExerciseDetail(ex)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedExerciseDetail(ex);
+                      }
+                    }}
+                    className="list-card-virtual cursor-pointer bg-[#15151A] hover:border-[#3A3A46] border border-[#26262F] rounded-2xl p-3 space-y-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_4px_16px_rgba(0,0,0,0.32)] transition-colors"
                   >
                     <div className="flex items-start gap-3">
                       <ExerciseIllustration
@@ -334,7 +348,10 @@ export function LibraryView({
                           <button
                             type="button"
                             aria-label="Изменить упражнение"
-                            onClick={() => { if (customObj) { setEditingExercise(customObj); setCustomModalOpen(true); } }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (customObj) { setEditingExercise(customObj); setCustomModalOpen(true); }
+                            }}
                             className="btn-tactile-secondary min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#D4D4D8]"
                           >
                             <Pencil size={16} strokeWidth={1.75} aria-hidden="true" />
@@ -342,7 +359,10 @@ export function LibraryView({
                           <button
                             type="button"
                             aria-label="Удалить упражнение"
-                            onClick={() => setConfirmDeleteExId(ex.id)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setConfirmDeleteExId(ex.id);
+                            }}
                             className="btn-tactile-secondary min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#A1A1AA] hover:text-[#EF4444]"
                           >
                             <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
@@ -351,19 +371,22 @@ export function LibraryView({
                       )}
                     </div>
                     {isConfirmDelete && (
-                      <div className="card-inset border-[#991B1B] bg-[#7F1D1D]/20 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                      <div
+                        className="card-inset border-[#991B1B] bg-[#7F1D1D]/20 rounded-xl p-2.5 flex items-center justify-between gap-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <span className="text-xs font-medium text-[#F4F4F5]">Удалить упражнение?</span>
                         <div className="flex gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setConfirmDeleteExId(null)}
+                            onClick={(e) => { e.stopPropagation(); setConfirmDeleteExId(null); }}
                             className="btn-tactile-secondary min-h-[44px] px-3 rounded-xl text-xs font-medium text-[#D4D4D8]"
                           >
                             Отмена
                           </button>
                           <button
                             type="button"
-                            onClick={() => { onDeleteCustomExercise(ex.id); setConfirmDeleteExId(null); }}
+                            onClick={(e) => { e.stopPropagation(); onDeleteCustomExercise(ex.id); setConfirmDeleteExId(null); }}
                             className="btn-tactile-primary min-h-[44px] px-3 rounded-xl text-xs font-semibold"
                           >
                             Удалить
@@ -645,6 +668,7 @@ export function LibraryView({
         </div>
       )}
 
+      <ExerciseDetailModal exercise={selectedExerciseDetail} workouts={workouts} onClose={() => setSelectedExerciseDetail(null)} />
       <CustomExerciseModal isOpen={customModalOpen} editingExercise={editingExercise} onClose={() => setCustomModalOpen(false)} onSave={onSaveCustomExercise} />
       <TemplateEditorModal isOpen={tplModalOpen} editingTemplate={editingTemplate} allExercises={allExercises} onClose={() => setTplModalOpen(false)} onSave={onSaveTemplate} />
 

@@ -3,13 +3,19 @@
 @tailwind utilities;
 
 @layer base {
-  html,
+  html {
+    background-color: #09090b;
+    color: #f4f4f5;
+    overflow-x: clip;
+    overscroll-behavior-y: contain;
+    -webkit-tap-highlight-color: transparent;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
   body {
     background-color: #09090b;
     color: #f4f4f5;
-    overflow-x: hidden;
     -webkit-tap-highlight-color: transparent;
-    overscroll-behavior-y: contain;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
 
@@ -130,6 +136,11 @@
       inset 0 1px 0 rgba(255, 255, 255, 0.07),
       0 -12px 32px rgba(0, 0, 0, 0.45);
     animation: sheetUp 160ms ease-out;
+  }
+
+  .list-card-virtual {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 98px;
   }
 
   .no-scrollbar {

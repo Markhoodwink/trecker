@@ -1,4 +1,3 @@
-import { useId } from 'react';
 import type { MuscleGroup } from '../../shared/types';
 import {
   BACK_MUSCLE_ZONES,
@@ -37,10 +36,6 @@ const LOWER_MUSCLES = new Set<MuscleGroup>([
   'glutes',
 ]);
 
-function sanitizeId(raw: string): string {
-  return raw.replace(/[^a-zA-Z0-9-]/g, '');
-}
-
 function resolveCropPreset(primaryMuscles: MuscleGroup[]): CropPreset {
   const hasUpper = primaryMuscles.some((m) => UPPER_MUSCLES.has(m));
   const hasLower = primaryMuscles.some((m) => LOWER_MUSCLES.has(m));
@@ -72,9 +67,6 @@ export function TemplateMusclePreview({
   secondaryMuscles = [],
   className = '',
 }: TemplateMusclePreviewProps) {
-  const reactId = sanitizeId(useId());
-  const blurFilterId = `tmp-blur-${reactId}`;
-
   const preset = resolveCropPreset(primaryMuscles);
   const viewBox = CROP_VIEWBOX[preset];
   const zones = preset.startsWith('back') ? BACK_MUSCLE_ZONES : FRONT_MUSCLE_ZONES;
@@ -88,6 +80,7 @@ export function TemplateMusclePreview({
   return (
     <div
       className={`w-[76px] h-[84px] rounded-xl bg-[#15151A] border border-[#26262F] shrink-0 overflow-hidden ${className}`.trim()}
+      style={{ contain: 'layout paint' }}
       aria-hidden="true"
     >
       <svg
@@ -95,18 +88,6 @@ export function TemplateMusclePreview({
         preserveAspectRatio="xMidYMid slice"
         className="w-full h-full select-none block"
       >
-        <defs>
-          <filter
-            id={blurFilterId}
-            x="-12%"
-            y="-12%"
-            width="124%"
-            height="124%"
-          >
-            <feGaussianBlur stdDeviation="16" />
-          </filter>
-        </defs>
-
         <image
           href="/body-map-base.png"
           x="0"
@@ -115,18 +96,15 @@ export function TemplateMusclePreview({
           height={BODY_MAP_IMAGE_HEIGHT}
         />
 
-        <g
-          style={{ mixBlendMode: 'color' }}
-          filter={`url(#${blurFilterId})`}
-          pointerEvents="none"
-        >
+        {/* Лёгкая GPU-дружественная заливка целевых мышц без SVG-размытия */}
+        <g style={{ mixBlendMode: 'color' }} pointerEvents="none">
           {highlighted.map((zone) => {
             const isPrimary = primarySet.has(zone.muscle);
             return (
               <g
                 key={`c-${zone.muscle}`}
                 fill={isPrimary ? '#EF4444' : '#F59E0B'}
-                fillOpacity={isPrimary ? 0.84 : 0.72}
+                fillOpacity={isPrimary ? 0.72 : 0.56}
               >
                 {zone.paths.map((d, idx) => (
                   <path key={idx} d={d} />
@@ -136,18 +114,14 @@ export function TemplateMusclePreview({
           })}
         </g>
 
-        <g
-          style={{ mixBlendMode: 'screen' }}
-          filter={`url(#${blurFilterId})`}
-          pointerEvents="none"
-        >
+        <g style={{ mixBlendMode: 'screen' }} pointerEvents="none">
           {highlighted.map((zone) => {
             const isPrimary = primarySet.has(zone.muscle);
             return (
               <g
                 key={`s-${zone.muscle}`}
                 fill={isPrimary ? '#EF4444' : '#F59E0B'}
-                fillOpacity={isPrimary ? 0.26 : 0.18}
+                fillOpacity={isPrimary ? 0.2 : 0.14}
               >
                 {zone.paths.map((d, idx) => (
                   <path key={idx} d={d} />

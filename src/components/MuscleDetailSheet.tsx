@@ -1,6 +1,12 @@
 import { useEffect } from 'react';
-import { Moon, X } from 'lucide-react';
-import type { MuscleAnalysis, MuscleWindowStats } from '../../shared/types';
+import { Moon, Play, X } from 'lucide-react';
+import type {
+  MuscleAnalysis,
+  MuscleGroup,
+  MuscleWindowStats,
+  WorkoutTemplate,
+} from '../../shared/types';
+import type { RankedMuscleTemplate } from '../lib/analytics';
 import {
   formatDateRu,
   formatDaysAgoRu,
@@ -10,6 +16,9 @@ import {
 
 export interface MuscleDetailSheetProps {
   analysis: MuscleAnalysis | null;
+  recommendedTemplates?: RankedMuscleTemplate[];
+  onStartTemplate?: (template: WorkoutTemplate) => void;
+  onOpenWorkoutsForMuscle?: (muscle: MuscleGroup) => void;
   onClose: () => void;
 }
 
@@ -91,7 +100,13 @@ function StatsColumn({ title, stats }: { title: string; stats: MuscleWindowStats
   );
 }
 
-export function MuscleDetailSheet({ analysis, onClose }: MuscleDetailSheetProps) {
+export function MuscleDetailSheet({
+  analysis,
+  recommendedTemplates = [],
+  onStartTemplate,
+  onOpenWorkoutsForMuscle,
+  onClose,
+}: MuscleDetailSheetProps) {
   useEffect(() => {
     if (!analysis) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -291,6 +306,40 @@ export function MuscleDetailSheet({ analysis, onClose }: MuscleDetailSheetProps)
             )}
           </div>
         </div>
+
+        {/* Быстрый переход к тренировке */}
+        {(onStartTemplate || onOpenWorkoutsForMuscle) && (
+          <div className="border-t border-[#26262F] bg-[#15151A] px-4 py-3 safe-bottom shrink-0">
+            {recommendedTemplates[0] && onStartTemplate ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const chosen = recommendedTemplates[0].template;
+                  onClose();
+                  onStartTemplate(chosen);
+                }}
+                className="btn-tactile-primary flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold"
+              >
+                <Play size={15} strokeWidth={2} aria-hidden="true" />
+                <span className="truncate">
+                  Тренировать: {recommendedTemplates[0].template.name}
+                </span>
+              </button>
+            ) : onOpenWorkoutsForMuscle ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenWorkoutsForMuscle(analysis.muscle);
+                }}
+                className="btn-tactile-primary flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold"
+              >
+                <Play size={15} strokeWidth={2} aria-hidden="true" />
+                <span>Перейти к тренировке</span>
+              </button>
+            ) : null}
+          </div>
+        )}
       </div>
     </div>
   );

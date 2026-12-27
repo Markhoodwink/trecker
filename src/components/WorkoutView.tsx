@@ -8,6 +8,7 @@ import {
   Plus,
   StickyNote,
   Trash2,
+  Trophy,
 } from 'lucide-react';
 import {
   MUSCLE_LABELS_RU,
@@ -20,8 +21,16 @@ import {
   type WorkoutSet,
   type WorkoutTemplate,
 } from '../../shared/types';
-import { getLastExercisePerformance } from '../lib/analytics';
+import {
+  getExercisePersonalBests,
+  getLastExercisePerformance,
+  getWorkoutPersonalRecords,
+  isSetPersonalRecord,
+  type ExercisePersonalBests,
+  type WorkoutPersonalRecordItem,
+} from '../lib/analytics';
 import { formatDateRu, formatTonnageKg, generateId } from '../lib/format';
+import { ExerciseDetailModal } from './ExerciseDetailModal';
 import { ExerciseIllustration } from './ExerciseIllustration';
 import { ExercisePickerModal } from './ExercisePickerModal';
 import { SetRow } from './SetRow';
@@ -45,6 +54,7 @@ interface CompletedWorkoutSummary {
   workingSets: number;
   tonnageKg: number;
   muscles: MuscleGroup[];
+  personalRecords: WorkoutPersonalRecordItem[];
 }
 
 const CARD = 'card-elevated rounded-2xl p-4';
@@ -153,6 +163,7 @@ export function WorkoutView({
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [finishPromptOpen, setFinishPromptOpen] = useState(false);
   const [pendingDeleteExerciseId, setPendingDeleteExerciseId] = useState<string | null>(null);
+  const [detailExercise, setDetailExercise] = useState<ExerciseDefinition | null>(null);
   const [lastCompletedSummary, setLastCompletedSummary] =
     useState<CompletedWorkoutSummary | null>(null);
 
@@ -161,6 +172,17 @@ export function WorkoutView({
     for (const ex of allExercises) map.set(ex.id, ex);
     return map;
   }, [allExercises]);
+
+  const priorBestsByExercise = useMemo(() => {
+    const map = new Map<string, ExercisePersonalBests>();
+    if (!activeDraft) return map;
+    for (const log of activeDraft.exercises) {
+      if (!map.has(log.exerciseId)) {
+        map.set(log.exerciseId, getExercisePersonalBests(log.exerciseId, workouts, activeDraft.id));
+      }
+    }
+    return map;
+  }, [activeDraft, workouts]);
 
   const activeTemplates = useMemo(() => templates.filter((t) => !t.deletedAt), [templates]);
 
@@ -292,6 +314,11 @@ export function WorkoutView({
     const title = activeDraft.title.trim() || 'Тренировка';
     const notes = activeDraft.notes.trim();
     const summary = computeExercisesSummary(exercises, exerciseMap);
+    const personalRecords = getWorkoutPersonalRecords(
+      { id: activeDraft.id, exercises },
+      workouts,
+      allExercises,
+    );
 
     onFinishWorkout({
       id: activeDraft.id,
@@ -303,7 +330,7 @@ export function WorkoutView({
       exercises,
       updatedAt: nowIso,
     });
-    setLastCompletedSummary({ title, ...summary });
+    setLastCompletedSummary({ title, ...summary, personalRecords });
     resetLocalPanels();
     onChangeDraft(null);
   };
@@ -351,6 +378,27 @@ export function WorkoutView({
               workingSets={lastCompletedSummary.workingSets}
               tonnageKg={lastCompletedSummary.tonnageKg}
             />
+            {lastCompletedSummary.personalRecords.length > 0 && (
+              <div className="card-inset rounded-xl p-3 space-y-2 border-[#F59E0B]/40">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#FDE68A]">
+                  <Trophy className="h-3.5 w-3.5 text-[#F59E0B]" strokeWidth={2} />
+                  <span>Новые рекорды</span>
+                </div>
+                <ul className="space-y-1">
+                  {lastCompletedSummary.personalRecords.map((pr) => (
+                    <li
+                      key={pr.exerciseId}
+                      className="flex items-center justify-between gap-2 text-xs"
+                    >
+                      <span className="truncate text-[#F4F4F5]">{pr.exerciseName}</span>
+                      <span className="shrink-0 font-medium tabular-nums text-[#FDE68A]">
+                        {pr.setLabel}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {lastCompletedSummary.muscles.length > 0 && (
               <div>
                 <p className="mb-1.5 text-xs text-[#A1A1AA]">Задействованные мышцы</p>
@@ -569,23 +617,42 @@ export function WorkoutView({
               <article key={log.id} className="card-elevated rounded-2xl p-3.5">
                 <div className="flex items-start gap-3">
                   {def ? (
-                    <ExerciseIllustration
-                      pose={def.pose}
-                      exerciseId={def.id}
-                      imageUrl={def.imageUrl}
-                      primaryMuscles={def.primaryMuscles}
-                      secondaryMuscles={def.secondaryMuscles}
-                      size="lg"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => setDetailExercise(def)}
+                      aria-label={`Техника упражнения: ${def.name}`}
+                      className="shrink-0 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EF4444]"
+                    >
+                      <ExerciseIllustration
+                        pose={def.pose}
+                        exerciseId={def.id}
+                        imageUrl={def.imageUrl}
+                        primaryMuscles={def.primaryMuscles}
+                        secondaryMuscles={def.secondaryMuscles}
+                        size="lg"
+                      />
+                    </button>
                   ) : (
                     <div className="flex h-[76px] w-[76px] shrink-0 items-center justify-center rounded-xl border border-[#26262F] bg-[#1B1B21] text-xs text-[#A1A1AA]">
                       —
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
-                    <h3 className="text-base font-semibold leading-snug text-[#F4F4F5]">
-                      {def?.name ?? 'Упражнение'}
-                    </h3>
+                    {def ? (
+                      <button
+                        type="button"
+                        onClick={() => setDetailExercise(def)}
+                        className="text-left focus:outline-none focus-visible:ring-1 focus-visible:ring-[#EF4444] rounded"
+                      >
+                        <h3 className="text-base font-semibold leading-snug text-[#F4F4F5] hover:text-[#EF4444] transition-colors">
+                          {def.name}
+                        </h3>
+                      </button>
+                    ) : (
+                      <h3 className="text-base font-semibold leading-snug text-[#F4F4F5]">
+                        Упражнение
+                      </h3>
+                    )}
                     {def?.equipmentLabel && (
                       <p className="mt-0.5 text-xs text-[#A1A1AA]">{def.equipmentLabel}</p>
                     )}
@@ -660,17 +727,25 @@ export function WorkoutView({
                 )}
 
                 <div className="mt-2.5 space-y-2.5">
-                  {log.sets.map((set, setIndex) => (
-                    <SetRow
-                      key={set.id}
-                      index={setIndex}
-                      set={set}
-                      inputMode={inputMode}
-                      weightStep={weightStep}
-                      onChange={(updated) => handleUpdateSet(log.id, set.id, updated)}
-                      onRemove={() => handleRemoveSet(log.id, set.id)}
-                    />
-                  ))}
+                  {log.sets.map((set, setIndex) => {
+                    const priorBests = priorBestsByExercise.get(log.exerciseId);
+                    const prStatus =
+                      def && priorBests
+                        ? isSetPersonalRecord(set, def, priorBests)
+                        : undefined;
+                    return (
+                      <SetRow
+                        key={set.id}
+                        index={setIndex}
+                        set={set}
+                        inputMode={inputMode}
+                        weightStep={weightStep}
+                        prStatus={prStatus}
+                        onChange={(updated) => handleUpdateSet(log.id, set.id, updated)}
+                        onRemove={() => handleRemoveSet(log.id, set.id)}
+                      />
+                    );
+                  })}
                 </div>
 
                 <button
@@ -783,6 +858,12 @@ export function WorkoutView({
         onClose={() => setIsPickerOpen(false)}
         onSelect={handleAddExercise}
         onCreateCustomExercise={onCreateCustomExercise}
+      />
+
+      <ExerciseDetailModal
+        exercise={detailExercise}
+        workouts={workouts}
+        onClose={() => setDetailExercise(null)}
       />
     </div>
   );
