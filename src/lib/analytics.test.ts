@@ -11,6 +11,7 @@ import {
   findExerciseById,
   getAllExercises,
 } from '../data/exercises';
+import { resolveExerciseImageUrl } from '../data/exerciseImages';
 import { BUILT_IN_TEMPLATES } from '../data/templates';
 import {
   calculateE1RmKg,
@@ -18,6 +19,7 @@ import {
   computeSmartOverview,
   getExerciseProgressSeries,
   getLastExercisePerformance,
+  getWeeklyOverviewMetrics,
 } from './analytics';
 import {
   formatDateRu,
@@ -53,7 +55,7 @@ function makeWorkout(
 }
 
 describe('База упражнений и шаблонов', () => {
-  it('содержит 62 упражнения с уникальными ID, всеми 11 мышцами, 20 позами и 3 режимами', () => {
+  it('содержит 62 упражнения с уникальными ID, всеми 11 мышцами, 40 позами и 3 режимами', () => {
     expect(BUILT_IN_EXERCISES.length).toBeGreaterThanOrEqual(60);
     expect(BUILT_IN_EXERCISES.length).toBe(62);
 
@@ -71,9 +73,19 @@ describe('База упражнений и шаблонов', () => {
     }
 
     const usedPoses = new Set(BUILT_IN_EXERCISES.map((ex) => ex.pose));
+    expect(ALL_EXERCISE_POSES).toHaveLength(40);
     for (const pose of ALL_EXERCISE_POSES) {
       expect(usedPoses.has(pose)).toBe(true);
     }
+
+    expect(findExerciseById(BUILT_IN_EXERCISES, 'bulgarian-split-squat')?.pose).toBe(
+      'bulgarian_split_squat',
+    );
+    expect(findExerciseById(BUILT_IN_EXERCISES, 'dumbbell-walking-lunge')?.pose).toBe(
+      'lunge_dumbbell',
+    );
+    expect(findExerciseById(BUILT_IN_EXERCISES, 'hack-squat')?.pose).toBe('hack_squat');
+    expect(findExerciseById(BUILT_IN_EXERCISES, 'leg-press')?.pose).toBe('leg_press');
 
     const usedModes = new Set<ExerciseInputMode>(
       BUILT_IN_EXERCISES.map((ex) => ex.inputMode),
@@ -134,6 +146,15 @@ describe('База упражнений и шаблонов', () => {
     expect(combined).toHaveLength(63);
     expect(findExerciseById(combined, 'custom-active')).toBeDefined();
     expect(findExerciseById(combined, 'custom-deleted')).toBeUndefined();
+  });
+
+  it('resolveExerciseImageUrl возвращает пользовательский URL или null при пустом реестре', () => {
+    expect(resolveExerciseImageUrl('barbell-bench-press')).toBeNull();
+    expect(
+      resolveExerciseImageUrl('barbell-bench-press', '  https://example.com/bench.webp  '),
+    ).toBe('https://example.com/bench.webp');
+    expect(resolveExerciseImageUrl('barbell-bench-press', '   ')).toBeNull();
+    expect(resolveExerciseImageUrl(undefined, undefined)).toBeNull();
   });
 });
 
@@ -377,8 +398,146 @@ describe('Аналитика тренировок и восстановлени�
 
     const hint = getLastExercisePerformance(workouts, 'barbell-bench-press', 'weighted');
     expect(hint.lastSessionLabel).toBe('Прошлый раз: 80 × 8 · RIR 1');
+    expect(hint.targetHint).toBe(
+      'Хорошая рабочая интенсивность — повтори вес или добавь повтор.',
+    );
     expect(hint.prefillWeightKg).toBe(80);
     expect(hint.prefillReps).toBe(8);
     expect(hint.prefillRir).toBe(1);
+  });
+
+  it('getWeeklyOverviewMetrics возвращает нули и серию 0 для пустой истории', () => {
+    const empty = getWeeklyOverviewMetrics([], NOW);
+    expect(empty.workoutsCount).toBe(0);
+    expect(empty.weeklyTarget).toBe(4);
+    expect(empty.dailyWorkingSets).toHaveLength(7);
+    expect(empty.dailyWorkingSets[6].isToday).toBe(true);
+    expect(empty.dailyWorkingSets.every((d) => d.sets === 0)).toBe(true);
+    expect(empty.dailyTonnage).toEqual([0, 0, 0, 0, 0, 0, 0]);
+    expect(empty.totalSets).toBe(0);
+    expect(empty.totalTonnageKg).toBe(0);
+    expect(empty.streakWeeks).toBe(0);
+  });
+
+  it('getWeeklyOverviewMetrics считает 7-дневные столбцы и тоннаж без разминок, незавершённых, удалённых и гравитрона', () => {
+    const localNow = new Date(2026, 11, 27, 15, 0, 0); // Вс, 27 дек. 2026
+    const isoAtDaysAgo = (daysAgo: number) =>
+      new Date(2026, 11, 27 - daysAgo, 12, 0, 0).toISOString();
+
+    const makeLocalWorkout = (
+      id: string,
+      daysAgo: number,
+      exercises: WorkoutSession['exercises'],
+      deletedAt?: string,
+    ): WorkoutSession => {
+      const finishedAt = isoAtDaysAgo(daysAgo);
+      return {
+        id,
+        title: 'Тренировка',
+        startedAt: finishedAt,
+        finishedAt,
+        exercises,
+        updatedAt: finishedAt,
+        deletedAt,
+      };
+    };
+
+    const workouts: WorkoutSession[] = [
+      makeLocalWorkout('w-today', 0, [
+        {
+          id: 'l1',
+          exerciseId: 'barbell-bench-press',
+          sets: [
+            { id: 'w1', weightKg: 60, reps: 10, rir: 3, isWarmup: true, completed: true },
+            { id: 'w2', weightKg: 80, reps: 8, rir: 2, isWarmup: false, completed: true },
+            { id: 'w3', weightKg: 100, reps: 5, rir: 1, isWarmup: false, completed: false },
+          ],
+        },
+        {
+          id: 'l2',
+          exerciseId: 'gravitron-pullup',
+          sets: [
+            { id: 'a1', weightKg: 30, reps: 10, rir: 2, isWarmup: false, completed: true },
+          ],
+        },
+      ]),
+      makeLocalWorkout('w-2d', 2, [
+        {
+          id: 'l3',
+          exerciseId: 'barbell-back-squat',
+          sets: [
+            { id: 'q1', weightKg: 100, reps: 5, rir: 1, isWarmup: false, completed: true },
+          ],
+        },
+      ]),
+      makeLocalWorkout(
+        'w-del',
+        1,
+        [
+          {
+            id: 'ld',
+            exerciseId: 'barbell-bench-press',
+            sets: [
+              { id: 'sd', weightKg: 120, reps: 10, rir: 0, isWarmup: false, completed: true },
+            ],
+          },
+        ],
+        isoAtDaysAgo(0),
+      ),
+    ];
+
+    const metrics = getWeeklyOverviewMetrics(workouts, localNow);
+    expect(metrics.workoutsCount).toBe(2);
+    expect(metrics.totalSets).toBe(3); // 1 жим + 1 гравитрон + 1 присед
+    expect(metrics.totalTonnageKg).toBe(1140); // 640 + 0 + 500
+    expect(metrics.dailyWorkingSets[6].sets).toBe(2);
+    expect(metrics.dailyTonnage[6]).toBe(640);
+    expect(metrics.dailyWorkingSets[4].sets).toBe(1);
+    expect(metrics.dailyTonnage[4]).toBe(500);
+    expect(metrics.dailyWorkingSets[5].sets).toBe(0);
+    expect(metrics.dailyTonnage[5]).toBe(0);
+    expect(metrics.dailyWorkingSets[6].label).toBe('Вс');
+    expect(metrics.streakWeeks).toBe(1);
+  });
+
+  it('getWeeklyOverviewMetrics честно считает streakWeeks для подряд идущих и прерванной серии', () => {
+    const localNow = new Date(2026, 11, 27, 15, 0, 0); // Вс, неделя 21-27 дек.
+    const makeOnDate = (id: string, y: number, m: number, d: number): WorkoutSession => {
+      const finishedAt = new Date(y, m, d, 12, 0, 0).toISOString();
+      return {
+        id,
+        title: 'Тренировка',
+        startedAt: finishedAt,
+        finishedAt,
+        updatedAt: finishedAt,
+        exercises: [
+          {
+            id: `l-${id}`,
+            exerciseId: 'barbell-bench-press',
+            sets: [
+              { id: `s-${id}`, weightKg: 80, reps: 8, rir: 2, isWarmup: false, completed: true },
+            ],
+          },
+        ],
+      };
+    };
+
+    const consecutive = [
+      makeOnDate('c0', 2026, 11, 22), // текущая неделя (Пн-Вс: 21-27)
+      makeOnDate('c1', 2026, 11, 15), // прошлая (14-20)
+      makeOnDate('c2', 2026, 11, 8), // позапрошлая (7-13)
+    ];
+    expect(getWeeklyOverviewMetrics(consecutive, localNow).streakWeeks).toBe(3);
+
+    const prevWeekOnly = [
+      makeOnDate('p1', 2026, 11, 18),
+      makeOnDate('p2', 2026, 11, 10),
+    ];
+    expect(getWeeklyOverviewMetrics(prevWeekOnly, localNow).streakWeeks).toBe(2);
+
+    const broken = [
+      makeOnDate('b1', 2026, 11, 10), // пропущены текущая и прошлая недели
+    ];
+    expect(getWeeklyOverviewMetrics(broken, localNow).streakWeeks).toBe(0);
   });
 });

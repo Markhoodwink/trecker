@@ -110,7 +110,7 @@ export function SleepModal({
     setManualNotice(null);
 
     if (!date.trim()) {
-      setManualError('Выберите дату записи');
+      setManualError('Выбери дату записи');
       return;
     }
 
@@ -123,7 +123,7 @@ export function SleepModal({
       parsedHours < 0 ||
       parsedMinutes < 0
     ) {
-      setManualError('Укажите корректное число часов и минут');
+      setManualError('Укажи корректное число часов и минут');
       return;
     }
 
@@ -224,18 +224,23 @@ export function SleepModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center"
+      className="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="sleep-modal-title"
     >
       <div
-        className="bg-[#111114] border-t sm:border border-[#24242A] rounded-t-2xl sm:rounded-2xl max-h-[90vh] w-full max-w-lg flex flex-col overflow-hidden"
+        className="sheet-panel border-t sm:border border-[#26262E] rounded-t-3xl sm:rounded-2xl max-h-[90vh] w-full max-w-lg flex flex-col overflow-hidden"
         onClick={(event) => event.stopPropagation()}
       >
+        <div
+          className="w-10 h-1 rounded-full bg-[#3F3F46] mx-auto mt-2.5 mb-1 sm:hidden shrink-0"
+          aria-hidden="true"
+        />
+
         {/* Header */}
-        <div className="px-4 py-3 border-b border-[#24242A] flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 pt-2 pb-3 border-b border-[#26262E] flex items-center justify-between gap-3 shrink-0">
           <h2 id="sleep-modal-title" className="text-base font-semibold text-[#F4F4F5]">
             Сон и восстановление
           </h2>
@@ -243,16 +248,16 @@ export function SleepModal({
             type="button"
             onClick={onClose}
             aria-label="Закрыть"
-            className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#16161A] transition-colors shrink-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F4F4F5]"
+            className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#1B1B21] transition-colors shrink-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F4F4F5]"
           >
             <X size={20} strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
 
-        {/* Segmented tabs */}
+        {/* Sunken capsule segmented tabs */}
         <div className="px-4 pt-3 shrink-0">
           <div
-            className="grid grid-cols-2 gap-1 p-1 bg-[#0C0C0F] border border-[#24242A] rounded-xl"
+            className="grid grid-cols-2 gap-1 p-1 bg-[#111115] border border-[#26262E] rounded-full"
             role="tablist"
             aria-label="Способ добавления сна"
           >
@@ -261,9 +266,9 @@ export function SleepModal({
               role="tab"
               aria-selected={activeTab === 'manual'}
               onClick={() => setActiveTab('manual')}
-              className={`min-h-[44px] px-3 rounded-lg text-sm font-medium transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F4F4F5] ${
+              className={`min-h-[44px] px-3 rounded-full text-sm font-medium transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F4F4F5] ${
                 activeTab === 'manual'
-                  ? 'bg-[#16161A] text-[#F4F4F5] border border-[#24242A]'
+                  ? 'bg-[#1B1B21] text-[#F4F4F5] border border-[#2E2E38] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_1px_3px_rgba(0,0,0,0.35)]'
                   : 'text-[#A1A1AA] hover:text-[#F4F4F5] border border-transparent'
               }`}
             >
@@ -274,9 +279,9 @@ export function SleepModal({
               role="tab"
               aria-selected={activeTab === 'import'}
               onClick={() => setActiveTab('import')}
-              className={`min-h-[44px] px-3 rounded-lg text-sm font-medium transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F4F4F5] ${
+              className={`min-h-[44px] px-3 rounded-full text-sm font-medium transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F4F4F5] ${
                 activeTab === 'import'
-                  ? 'bg-[#16161A] text-[#F4F4F5] border border-[#24242A]'
+                  ? 'bg-[#1B1B21] text-[#F4F4F5] border border-[#2E2E38] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_1px_3px_rgba(0,0,0,0.35)]'
                   : 'text-[#A1A1AA] hover:text-[#F4F4F5] border border-transparent'
               }`}
             >
@@ -303,7 +308,7 @@ export function SleepModal({
                       setManualError(null);
                       setManualNotice(null);
                     }}
-                    className="w-full min-h-[44px] px-3 rounded-xl bg-[#0C0C0F] border border-[#24242A] text-base text-[#F4F4F5] tabular-nums focus:outline-none focus:border-[#52525B]"
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-[#09090B] border border-[#26262E] text-base text-[#F4F4F5] tabular-nums focus:outline-none focus:border-[#52525B]"
                   />
                 </div>
 
@@ -327,7 +332,7 @@ export function SleepModal({
                         setManualNotice(null);
                       }}
                       placeholder="7"
-                      className="w-full min-h-[44px] px-3 rounded-xl bg-[#0C0C0F] border border-[#24242A] text-base text-[#F4F4F5] tabular-nums placeholder:text-[#52525B] focus:outline-none focus:border-[#52525B]"
+                      className="w-full min-h-[44px] px-3 rounded-xl bg-[#09090B] border border-[#26262E] text-base text-[#F4F4F5] tabular-nums placeholder:text-[#52525B] focus:outline-none focus:border-[#52525B]"
                     />
                   </div>
                   <div className="space-y-1.5">
@@ -349,13 +354,13 @@ export function SleepModal({
                         setManualNotice(null);
                       }}
                       placeholder="30"
-                      className="w-full min-h-[44px] px-3 rounded-xl bg-[#0C0C0F] border border-[#24242A] text-base text-[#F4F4F5] tabular-nums placeholder:text-[#52525B] focus:outline-none focus:border-[#52525B]"
+                      className="w-full min-h-[44px] px-3 rounded-xl bg-[#09090B] border border-[#26262E] text-base text-[#F4F4F5] tabular-nums placeholder:text-[#52525B] focus:outline-none focus:border-[#52525B]"
                     />
                   </div>
                 </div>
 
                 {/* Collapsible optional stages */}
-                <div className="bg-[#16161A] border border-[#24242A] rounded-xl overflow-hidden">
+                <div className="card-inset rounded-xl overflow-hidden">
                   <button
                     type="button"
                     onClick={() => setShowStages((prev) => !prev)}
@@ -371,11 +376,11 @@ export function SleepModal({
                   </button>
 
                   {showStages && (
-                    <div className="px-3.5 pb-3.5 pt-2 border-t border-[#24242A] grid grid-cols-2 gap-2.5">
+                    <div className="px-3.5 pb-3.5 pt-2.5 border-t border-[#26262E] grid grid-cols-2 gap-2.5">
                       <div className="space-y-1">
                         <label
                           htmlFor="sleep-deep"
-                          className="block text-xs text-[#71717A]"
+                          className="block text-xs text-[#A1A1AA]"
                         >
                           Глубокий (мин)
                         </label>
@@ -387,13 +392,13 @@ export function SleepModal({
                           value={deepMin}
                           onChange={(event) => setDeepMin(event.target.value)}
                           placeholder="—"
-                          className="w-full min-h-[44px] px-3 rounded-xl bg-[#0C0C0F] border border-[#24242A] text-base text-[#F4F4F5] tabular-nums placeholder:text-[#52525B] focus:outline-none focus:border-[#52525B]"
+                          className="w-full min-h-[44px] px-3 rounded-xl bg-[#09090B] border border-[#26262E] text-base text-[#F4F4F5] tabular-nums placeholder:text-[#52525B] focus:outline-none focus:border-[#52525B]"
                         />
                       </div>
                       <div className="space-y-1">
                         <label
                           htmlFor="sleep-rem"
-                          className="block text-xs text-[#71717A]"
+                          className="block text-xs text-[#A1A1AA]"
                         >
                           REM / быстрый (мин)
                         </label>
@@ -405,13 +410,13 @@ export function SleepModal({
                           value={remMin}
                           onChange={(event) => setRemMin(event.target.value)}
                           placeholder="—"
-                          className="w-full min-h-[44px] px-3 rounded-xl bg-[#0C0C0F] border border-[#24242A] text-base text-[#F4F4F5] tabular-nums placeholder:text-[#52525B] focus:outline-none focus:border-[#52525B]"
+                          className="w-full min-h-[44px] px-3 rounded-xl bg-[#09090B] border border-[#26262E] text-base text-[#F4F4F5] tabular-nums placeholder:text-[#52525B] focus:outline-none focus:border-[#52525B]"
                         />
                       </div>
                       <div className="space-y-1">
                         <label
                           htmlFor="sleep-light"
-                          className="block text-xs text-[#71717A]"
+                          className="block text-xs text-[#A1A1AA]"
                         >
                           Лёгкий (мин)
                         </label>
@@ -423,13 +428,13 @@ export function SleepModal({
                           value={lightMin}
                           onChange={(event) => setLightMin(event.target.value)}
                           placeholder="—"
-                          className="w-full min-h-[44px] px-3 rounded-xl bg-[#0C0C0F] border border-[#24242A] text-base text-[#F4F4F5] tabular-nums placeholder:text-[#52525B] focus:outline-none focus:border-[#52525B]"
+                          className="w-full min-h-[44px] px-3 rounded-xl bg-[#09090B] border border-[#26262E] text-base text-[#F4F4F5] tabular-nums placeholder:text-[#52525B] focus:outline-none focus:border-[#52525B]"
                         />
                       </div>
                       <div className="space-y-1">
                         <label
                           htmlFor="sleep-awake"
-                          className="block text-xs text-[#71717A]"
+                          className="block text-xs text-[#A1A1AA]"
                         >
                           Бодрствование (мин)
                         </label>
@@ -441,13 +446,13 @@ export function SleepModal({
                           value={awakeMin}
                           onChange={(event) => setAwakeMin(event.target.value)}
                           placeholder="—"
-                          className="w-full min-h-[44px] px-3 rounded-xl bg-[#0C0C0F] border border-[#24242A] text-base text-[#F4F4F5] tabular-nums placeholder:text-[#52525B] focus:outline-none focus:border-[#52525B]"
+                          className="w-full min-h-[44px] px-3 rounded-xl bg-[#09090B] border border-[#26262E] text-base text-[#F4F4F5] tabular-nums placeholder:text-[#52525B] focus:outline-none focus:border-[#52525B]"
                         />
                       </div>
                       <div className="col-span-2 space-y-1">
                         <label
                           htmlFor="sleep-score"
-                          className="block text-xs text-[#71717A]"
+                          className="block text-xs text-[#A1A1AA]"
                         >
                           Оценка (0–100)
                         </label>
@@ -459,7 +464,7 @@ export function SleepModal({
                           value={score}
                           onChange={(event) => setScore(event.target.value)}
                           placeholder="—"
-                          className="w-full min-h-[44px] px-3 rounded-xl bg-[#0C0C0F] border border-[#24242A] text-base text-[#F4F4F5] tabular-nums placeholder:text-[#52525B] focus:outline-none focus:border-[#52525B]"
+                          className="w-full min-h-[44px] px-3 rounded-xl bg-[#09090B] border border-[#26262E] text-base text-[#F4F4F5] tabular-nums placeholder:text-[#52525B] focus:outline-none focus:border-[#52525B]"
                         />
                       </div>
                     </div>
@@ -476,38 +481,38 @@ export function SleepModal({
                 )}
 
                 {manualNotice && (
-                  <div className="rounded-xl border border-[#24242A] bg-[#16161A] px-3.5 py-2.5 text-sm text-[#D4D4D8]">
+                  <div className="card-inset rounded-xl px-3.5 py-2.5 text-sm text-[#D4D4D8]">
                     {manualNotice}
                   </div>
                 )}
 
                 <button
                   type="submit"
-                  className="w-full min-h-[48px] px-4 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] active:bg-[#991B1B] text-sm font-semibold text-[#F4F4F5] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F4F4F5]"
+                  className="btn-tactile-primary w-full min-h-[48px] px-4 rounded-xl text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F4F4F5]"
                 >
                   Сохранить запись
                 </button>
               </form>
 
               {/* Recent sleep entries */}
-              <div className="pt-2 border-t border-[#24242A]">
+              <div className="pt-3 border-t border-[#26262E]">
                 <h3 className="text-sm font-medium text-[#F4F4F5] mb-2">
                   Последние записи
                 </h3>
                 {activeEntries.length === 0 ? (
-                  <div className="bg-[#16161A] border border-[#24242A] rounded-xl px-3.5 py-4 text-sm text-[#71717A]">
+                  <div className="card-inset rounded-xl px-3.5 py-4 text-sm text-[#A1A1AA]">
                     Записей о сне пока нет
                   </div>
                 ) : (
-                  <div className="bg-[#16161A] border border-[#24242A] rounded-xl divide-y divide-[#24242A] overflow-hidden">
+                  <div className="card-inset rounded-xl divide-y divide-[#26262E] overflow-hidden">
                     {activeEntries.map((entry) => (
                       <div
                         key={entry.id}
-                        className="pl-3.5 pr-1.5 py-2 flex items-center justify-between gap-2"
+                        className="pl-3.5 pr-1.5 py-2.5 flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                            <span className="text-sm font-medium text-[#F4F4F5] tabular-nums">
+                            <span className="text-sm font-semibold text-[#F4F4F5] tabular-nums">
                               {formatDurationMinRu(entry.durationMin)}
                             </span>
                             <span className="text-xs text-[#A1A1AA]">
@@ -520,7 +525,7 @@ export function SleepModal({
                             )}
                           </div>
                           <div className="mt-1 flex items-center gap-2">
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#0C0C0F] border border-[#24242A] text-[11px] text-[#A1A1AA]">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#131317] border border-[#26262E] text-[11px] text-[#A1A1AA]">
                               {SOURCE_LABELS_RU[entry.source]}
                             </span>
                           </div>
@@ -530,7 +535,7 @@ export function SleepModal({
                           type="button"
                           onClick={() => onDeleteEntry(entry.id)}
                           aria-label={`Удалить запись за ${formatDateRu(entry.date)}`}
-                          className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-[#71717A] hover:text-[#EF4444] hover:bg-[#1C1C22] transition-colors shrink-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F4F4F5]"
+                          className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-[#A1A1AA] hover:text-[#EF4444] hover:bg-[#131317] transition-colors shrink-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F4F4F5]"
                         >
                           <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
                         </button>
@@ -542,7 +547,7 @@ export function SleepModal({
             </>
           ) : (
             <div className="space-y-3.5">
-              <div className="bg-[#16161A] border border-[#24242A] rounded-xl p-3.5 space-y-1.5 text-sm text-[#A1A1AA] leading-relaxed">
+              <div className="card-inset rounded-xl p-3.5 space-y-1.5 text-sm text-[#A1A1AA] leading-relaxed">
                 <div className="font-medium text-[#F4F4F5]">Поддерживаемые форматы</div>
                 <p className="text-xs text-[#A1A1AA]">
                   Fitbit JSON/CSV, Google Health / Health Connect JSON/CSV, а также таблицы
@@ -562,10 +567,12 @@ export function SleepModal({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full min-h-[48px] px-4 rounded-xl bg-[#16161A] hover:bg-[#1C1C22] border border-[#24242A] text-sm font-medium text-[#F4F4F5] flex items-center justify-center gap-2 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F4F4F5]"
+                className="btn-tactile-secondary w-full min-h-[48px] px-4 rounded-xl text-sm font-medium flex items-center justify-center gap-2 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F4F4F5]"
               >
                 <Upload size={18} strokeWidth={1.75} aria-hidden="true" />
-                <span>{importFileName ? `Файл: ${importFileName}` : 'Выбрать файл CSV или JSON'}</span>
+                <span className="truncate">
+                  {importFileName ? `Файл: ${importFileName}` : 'Выбрать файл CSV или JSON'}
+                </span>
               </button>
 
               {importError && (
@@ -578,7 +585,7 @@ export function SleepModal({
               )}
 
               {importWarnings.length > 0 && (
-                <div className="rounded-xl border border-[#24242A] bg-[#16161A] px-3.5 py-2.5 space-y-1 text-xs text-[#A1A1AA]">
+                <div className="card-inset rounded-xl px-3.5 py-2.5 space-y-1 text-xs text-[#F59E0B]">
                   {importWarnings.map((warning) => (
                     <div key={warning}>{warning}</div>
                   ))}
@@ -586,18 +593,18 @@ export function SleepModal({
               )}
 
               {importNotice && (
-                <div className="rounded-xl border border-[#24242A] bg-[#16161A] px-3.5 py-2.5 text-sm text-[#D4D4D8]">
+                <div className="card-inset rounded-xl px-3.5 py-2.5 text-sm text-[#D4D4D8]">
                   {importNotice}
                 </div>
               )}
 
               {importPreview.length > 0 && (
                 <div className="space-y-3">
-                  <div className="bg-[#16161A] border border-[#24242A] rounded-xl overflow-hidden">
-                    <div className="overflow-x-auto">
+                  <div className="card-inset rounded-xl overflow-hidden">
+                    <div className="overflow-x-auto no-scrollbar">
                       <table className="w-full text-left border-collapse text-xs">
                         <thead>
-                          <tr className="border-b border-[#24242A] text-[#71717A] font-medium">
+                          <tr className="border-b border-[#26262E] text-[#A1A1AA] font-medium">
                             <th className="py-2 px-2.5 whitespace-nowrap">Дата</th>
                             <th className="py-2 px-2.5 whitespace-nowrap">Сон</th>
                             <th className="py-2 px-2.5 whitespace-nowrap">Фазы</th>
@@ -605,7 +612,7 @@ export function SleepModal({
                             <th className="py-2 px-2.5 whitespace-nowrap">Источник</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#24242A] text-[#D4D4D8]">
+                        <tbody className="divide-y divide-[#26262E] text-[#D4D4D8]">
                           {importPreview.map((row) => (
                             <tr key={row.date}>
                               <td className="py-2 px-2.5 whitespace-nowrap tabular-nums">
@@ -633,7 +640,7 @@ export function SleepModal({
                   <button
                     type="button"
                     onClick={handleConfirmImport}
-                    className="w-full min-h-[48px] px-4 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] active:bg-[#991B1B] text-sm font-semibold text-[#F4F4F5] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F4F4F5]"
+                    className="btn-tactile-primary w-full min-h-[48px] px-4 rounded-xl text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F4F4F5]"
                   >
                     Импортировать {importPreview.length} зап.
                   </button>

@@ -24,6 +24,11 @@ const RIR_OPTIONS: Array<{ value: RirValue; label: string }> = [
   { value: 4, label: '4+' },
 ];
 
+const STEPPER_BTN =
+  'btn-tactile-secondary flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-[#F4F4F5]';
+const NUMERIC_INPUT =
+  'min-h-[44px] w-full min-w-0 rounded-xl border border-[#26262E] bg-[#101014] px-2 text-center text-base font-semibold tabular-nums text-[#F4F4F5] placeholder:text-[#A1A1AA] focus:border-[#EF4444] focus:outline-none';
+
 function roundWeight(value: number): number {
   const clamped = Math.max(0, value);
   return Math.round(clamped * 100) / 100;
@@ -172,15 +177,11 @@ export function SetRow({
     onChange({ ...set, rir });
   };
 
-  const containerBorder = set.completed
-    ? 'border-[#3F3F46]'
-    : 'border-[#24242A]';
-
   return (
     <div
-      className={`rounded-xl border bg-[#0C0C0F] p-2.5 transition-opacity ${containerBorder} ${
-        set.isWarmup ? 'opacity-70' : ''
-      }`}
+      className={`card-inset rounded-xl p-3 transition-opacity ${
+        set.completed ? 'border-[#3F3F46]' : ''
+      } ${set.isWarmup ? 'opacity-70' : ''}`}
     >
       {/* Верхняя строка: номер/разминка + статус + выполнение + удаление */}
       <div className="flex items-center gap-2">
@@ -189,10 +190,10 @@ export function SetRow({
           onClick={handleToggleWarmup}
           aria-label="Разминочный подход"
           aria-pressed={set.isWarmup}
-          className={`flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border text-sm font-semibold tabular-nums transition-colors ${
+          className={`flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-sm font-semibold tabular-nums transition-transform active:translate-y-[2px] ${
             set.isWarmup
-              ? 'border-[#3F3F46] bg-[#24242A] text-[#F4F4F5]'
-              : 'border-[#24242A] bg-[#16161A] text-[#A1A1AA] hover:border-[#3F3F46] hover:text-[#F4F4F5]'
+              ? 'border-x border-t border-b-[3px] border-x-[#3F3F46] border-t-white/15 border-b-[#131317] bg-[#3F3F46] text-[#F4F4F5] active:border-b-[1px]'
+              : 'btn-tactile-secondary text-[#A1A1AA] hover:text-[#F4F4F5]'
           }`}
         >
           {set.isWarmup ? 'Р' : index + 1}
@@ -200,11 +201,15 @@ export function SetRow({
 
         <div className="min-w-0 flex-1">
           {set.isWarmup ? (
-            <p className="text-xs leading-snug text-[#A1A1AA]">
+            <p className="text-xs leading-snug text-[#D4D4D8]">
               Разминка — не идёт в рабочий тоннаж
             </p>
           ) : (
-            <p className="text-xs leading-snug text-[#71717A]">
+            <p
+              className={`text-xs leading-snug ${
+                set.completed ? 'font-medium text-[#D4D4D8]' : 'text-[#A1A1AA]'
+              }`}
+            >
               {set.completed ? 'Подход выполнен' : 'Рабочий подход'}
             </p>
           )}
@@ -219,20 +224,20 @@ export function SetRow({
               : 'Отметить подход выполненным'
           }
           aria-pressed={set.completed}
-          className={`flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border transition-colors ${
+          className={`flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl ${
             set.completed
-              ? 'border-[#EF4444] bg-[#DC2626] text-[#F4F4F5]'
-              : 'border-[#24242A] bg-[#16161A] text-[#A1A1AA] hover:border-[#3F3F46] hover:text-[#F4F4F5]'
+              ? 'btn-tactile-primary'
+              : 'btn-tactile-secondary text-[#A1A1AA] hover:text-[#F4F4F5]'
           }`}
         >
-          <Check className="h-4 w-4" strokeWidth={2} />
+          <Check className="h-4 w-4" strokeWidth={2.25} />
         </button>
 
         <button
           type="button"
           onClick={onRemove}
           aria-label="Удалить подход"
-          className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border border-[#24242A] bg-[#16161A] text-[#71717A] transition-colors hover:border-[#3F3F46] hover:text-[#F4F4F5]"
+          className="btn-tactile-secondary flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-[#A1A1AA] hover:text-[#F4F4F5]"
         >
           <Trash2 className="h-4 w-4" strokeWidth={1.75} />
         </button>
@@ -244,10 +249,10 @@ export function SetRow({
           <div className="space-y-1.5">
             <div className="flex items-center gap-2">
               <div className="w-[78px] shrink-0">
-                <div className="text-xs font-medium text-[#A1A1AA]">
+                <div className="text-xs font-medium text-[#D4D4D8]">
                   {weightLabel}
                 </div>
-                <div className="text-[11px] tabular-nums text-[#71717A]">
+                <div className="text-[11px] tabular-nums text-[#A1A1AA]">
                   {weightUnit}
                 </div>
               </div>
@@ -257,7 +262,7 @@ export function SetRow({
                   type="button"
                   onClick={() => handleWeightStep(-safeStep)}
                   aria-label={`Уменьшить вес на ${formatWeightKg(safeStep)} кг`}
-                  className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border border-[#24242A] bg-[#16161A] text-[#F4F4F5] transition-colors hover:border-[#3F3F46]"
+                  className={STEPPER_BTN}
                 >
                   <Minus className="h-4 w-4" strokeWidth={1.75} />
                 </button>
@@ -269,14 +274,14 @@ export function SetRow({
                   onChange={(e) => handleWeightInputChange(e.target.value)}
                   onBlur={handleWeightBlur}
                   aria-label={`${weightLabel}, ${weightUnit}`}
-                  className="min-h-[44px] w-full min-w-0 rounded-lg border border-[#24242A] bg-[#16161A] px-2 text-center text-base font-medium tabular-nums text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#DC2626] focus:outline-none"
+                  className={NUMERIC_INPUT}
                 />
 
                 <button
                   type="button"
                   onClick={() => handleWeightStep(safeStep)}
                   aria-label={`Увеличить вес на ${formatWeightKg(safeStep)} кг`}
-                  className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border border-[#24242A] bg-[#16161A] text-[#F4F4F5] transition-colors hover:border-[#3F3F46]"
+                  className={STEPPER_BTN}
                 >
                   <Plus className="h-4 w-4" strokeWidth={1.75} />
                 </button>
@@ -287,7 +292,7 @@ export function SetRow({
                 <button
                   type="button"
                   onClick={handleHideExtraWeight}
-                  className="flex min-h-[44px] items-center rounded-lg border border-[#24242A] bg-[#16161A] px-3 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-[#3F3F46] hover:text-[#F4F4F5]"
+                  className="btn-tactile-secondary flex min-h-[44px] items-center rounded-xl px-3 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5]"
                 >
                   Убрать доп. вес
                 </button>
@@ -295,14 +300,14 @@ export function SetRow({
             )}
           </div>
         ) : (
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-[#71717A]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-[#A1A1AA]">
               Выполнение с собственным весом
             </span>
             <button
               type="button"
               onClick={() => setExtraWeightExpanded(true)}
-              className="flex min-h-[44px] items-center gap-1 rounded-lg border border-[#24242A] bg-[#16161A] px-3 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-[#3F3F46] hover:text-[#F4F4F5]"
+              className="btn-tactile-secondary flex min-h-[44px] items-center gap-1 rounded-xl px-3 text-xs font-medium text-[#D4D4D8] hover:text-[#F4F4F5]"
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
               вес
@@ -312,8 +317,8 @@ export function SetRow({
 
         <div className="flex items-center gap-2">
           <div className="w-[78px] shrink-0">
-            <div className="text-xs font-medium text-[#A1A1AA]">Повторы</div>
-            <div className="text-[11px] text-[#71717A]">шт.</div>
+            <div className="text-xs font-medium text-[#D4D4D8]">Повторы</div>
+            <div className="text-[11px] text-[#A1A1AA]">шт.</div>
           </div>
 
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -321,7 +326,7 @@ export function SetRow({
               type="button"
               onClick={() => handleRepsStep(-1)}
               aria-label="Уменьшить повторения на 1"
-              className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border border-[#24242A] bg-[#16161A] text-[#F4F4F5] transition-colors hover:border-[#3F3F46]"
+              className={STEPPER_BTN}
             >
               <Minus className="h-4 w-4" strokeWidth={1.75} />
             </button>
@@ -333,14 +338,14 @@ export function SetRow({
               onChange={(e) => handleRepsInputChange(e.target.value)}
               onBlur={handleRepsBlur}
               aria-label="Количество повторений"
-              className="min-h-[44px] w-full min-w-0 rounded-lg border border-[#24242A] bg-[#16161A] px-2 text-center text-base font-medium tabular-nums text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#DC2626] focus:outline-none"
+              className={NUMERIC_INPUT}
             />
 
             <button
               type="button"
               onClick={() => handleRepsStep(1)}
               aria-label="Увеличить повторения на 1"
-              className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border border-[#24242A] bg-[#16161A] text-[#F4F4F5] transition-colors hover:border-[#3F3F46]"
+              className={STEPPER_BTN}
             >
               <Plus className="h-4 w-4" strokeWidth={1.75} />
             </button>
@@ -349,12 +354,12 @@ export function SetRow({
       </div>
 
       {/* Выбор запаса повторений (RIR) */}
-      <div className="mt-2.5 border-t border-[#1D1D22] pt-2">
+      <div className="mt-2.5 border-t border-[#26262E] pt-2.5">
         <div className="mb-1.5 flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-[#A1A1AA]">
+          <span className="text-xs font-medium text-[#D4D4D8]">
             Запас (RIR)
           </span>
-          <span className="text-[11px] tabular-nums text-[#71717A]">
+          <span className="text-[11px] tabular-nums text-[#A1A1AA]">
             0 — отказ
           </span>
         </div>
@@ -368,10 +373,10 @@ export function SetRow({
             const isActive = set.rir === option.value;
             const activeClass =
               option.value === 0
-                ? 'border-[#EF4444] bg-[#DC2626] text-[#F4F4F5]'
-                : 'border-[#F4F4F5] bg-[#F4F4F5] text-[#09090B]';
+                ? 'btn-tactile-primary'
+                : 'border-x border-t border-b-[3px] border-x-[#D4D4D8] border-t-white/60 border-b-[#A1A1AA] bg-[#F4F4F5] text-[#09090B] transition-transform active:translate-y-[2px] active:border-b-[1px]';
             const inactiveClass =
-              'border-[#24242A] bg-[#16161A] text-[#A1A1AA] hover:border-[#3F3F46] hover:text-[#F4F4F5]';
+              'btn-tactile-secondary text-[#A1A1AA] hover:text-[#F4F4F5]';
 
             return (
               <button
@@ -379,7 +384,7 @@ export function SetRow({
                 type="button"
                 onClick={() => handleSelectRir(option.value)}
                 aria-pressed={isActive}
-                className={`min-h-[44px] rounded-lg border text-sm font-semibold tabular-nums transition-colors ${
+                className={`min-h-[44px] rounded-xl text-sm font-semibold tabular-nums ${
                   isActive ? activeClass : inactiveClass
                 }`}
               >

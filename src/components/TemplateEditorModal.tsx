@@ -158,11 +158,11 @@ export function TemplateEditorModal({
     event.preventDefault();
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setError('Укажите название шаблона.');
+      setError('Укажи название шаблона.');
       return;
     }
     if (items.length === 0) {
-      setError('Добавьте хотя бы одно упражнение в шаблон.');
+      setError('Добавь хотя бы одно упражнение в шаблон.');
       return;
     }
 
@@ -195,10 +195,13 @@ export function TemplateEditorModal({
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-lg max-h-[92vh] bg-[#111114] border-t sm:border border-[#24242A] rounded-t-2xl sm:rounded-2xl flex flex-col overflow-hidden"
+        className="sheet-panel w-full sm:max-w-lg max-h-[92vh] border-t sm:border border-[#26262E] rounded-t-3xl sm:rounded-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-4 py-3 border-b border-[#24242A] flex items-center justify-between gap-2 shrink-0">
+        <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0" aria-hidden="true">
+          <div className="w-10 h-1 rounded-full bg-[#3F3F46]" />
+        </div>
+        <div className="px-4 py-3 border-b border-[#26262E] flex items-center justify-between gap-2 shrink-0">
           <h2
             id="template-editor-modal-title"
             className="text-base font-semibold text-[#F4F4F5] truncate"
@@ -213,7 +216,7 @@ export function TemplateEditorModal({
             type="button"
             onClick={onClose}
             aria-label="Закрыть"
-            className="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center rounded-xl text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#1C1C22] transition-colors"
+            className="btn-tactile-secondary min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#D4D4D8]"
           >
             <X size={20} strokeWidth={1.75} aria-hidden="true" />
           </button>
@@ -224,8 +227,8 @@ export function TemplateEditorModal({
           className="flex-1 overflow-y-auto px-4 py-4 space-y-4"
         >
           {isBuiltInSource && (
-            <div className="px-3.5 py-2.5 rounded-xl bg-[#16161A] border border-[#24242A] text-xs text-[#A1A1AA]">
-              Базовый шаблон останется без изменений — сохранение создаст вашу личную копию.
+            <div className="card-inset px-3.5 py-2.5 rounded-xl text-xs text-[#D4D4D8]">
+              Базовый шаблон останется без изменений — сохранение создаст твою личную копию.
             </div>
           )}
 
@@ -239,10 +242,7 @@ export function TemplateEditorModal({
           )}
 
           <div className="space-y-1.5">
-            <label
-              htmlFor="tpl-name"
-              className="block text-sm font-medium text-[#F4F4F5]"
-            >
+            <label htmlFor="tpl-name" className="block text-sm font-semibold text-[#F4F4F5]">
               Название
             </label>
             <input
@@ -254,15 +254,12 @@ export function TemplateEditorModal({
                 if (error) setError(null);
               }}
               placeholder="Например: Верх — силовой день"
-              className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0C0C0F] border border-[#24242A] text-base text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none focus:border-[#DC2626]"
+              className="card-inset w-full min-h-[44px] px-3.5 rounded-xl text-base text-[#F4F4F5] placeholder:text-[#A1A1AA] focus:outline-none focus:border-[#EF4444]"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label
-              htmlFor="tpl-desc"
-              className="block text-sm font-medium text-[#F4F4F5]"
-            >
+            <label htmlFor="tpl-desc" className="block text-sm font-semibold text-[#F4F4F5]">
               Описание
             </label>
             <textarea
@@ -271,23 +268,21 @@ export function TemplateEditorModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Короткая заметка о цели или акценте тренировки"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#0C0C0F] border border-[#24242A] text-base text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none focus:border-[#DC2626] resize-none"
+              className="card-inset w-full px-3.5 py-2.5 rounded-xl text-base text-[#F4F4F5] placeholder:text-[#A1A1AA] focus:outline-none focus:border-[#EF4444] resize-none"
             />
           </div>
 
           {/* Список упражнений в шаблоне */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-medium text-[#F4F4F5]">
+              <span className="text-sm font-semibold text-[#F4F4F5]">
                 Упражнения{' '}
-                <span className="text-[#71717A] tabular-nums">
-                  ({items.length})
-                </span>
+                <span className="text-[#A1A1AA] tabular-nums">({items.length})</span>
               </span>
               <button
                 type="button"
                 onClick={() => setPickerOpen((prev) => !prev)}
-                className="min-h-[44px] px-3 rounded-xl bg-[#16161A] border border-[#24242A] text-xs font-medium text-[#F4F4F5] flex items-center gap-1.5 hover:bg-[#1C1C22] transition-colors"
+                className="btn-tactile-secondary min-h-[44px] px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5"
               >
                 {pickerOpen ? (
                   <>
@@ -306,12 +301,12 @@ export function TemplateEditorModal({
 
             {/* Встроенный подбор упражнений */}
             {pickerOpen && (
-              <div className="bg-[#0C0C0F] border border-[#24242A] rounded-2xl p-3 space-y-3">
+              <div className="card-inset rounded-2xl p-3 space-y-3">
                 <div className="relative">
                   <Search
                     size={16}
                     strokeWidth={1.75}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[#71717A] pointer-events-none"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[#A1A1AA] pointer-events-none"
                     aria-hidden="true"
                   />
                   <input
@@ -320,19 +315,17 @@ export function TemplateEditorModal({
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Поиск упражнения"
                     aria-label="Поиск упражнения для шаблона"
-                    className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-[#16161A] border border-[#24242A] text-base text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none focus:border-[#DC2626]"
+                    className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-[#131317] border border-[#26262E] text-base text-[#F4F4F5] placeholder:text-[#A1A1AA] focus:outline-none focus:border-[#EF4444]"
                   />
                 </div>
 
-                <div className="flex gap-1.5 overflow-x-auto pb-1">
+                <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
                   <button
                     type="button"
                     aria-pressed={muscleFilter === 'all'}
                     onClick={() => setMuscleFilter('all')}
-                    className={`min-h-[44px] px-3 rounded-xl border text-xs font-medium shrink-0 transition-colors ${
-                      muscleFilter === 'all'
-                        ? 'bg-[#DC2626] border-[#DC2626] text-[#F4F4F5]'
-                        : 'bg-[#16161A] border-[#24242A] text-[#A1A1AA] hover:text-[#F4F4F5]'
+                    className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold shrink-0 whitespace-nowrap ${
+                      muscleFilter === 'all' ? 'btn-tactile-primary' : 'btn-tactile-secondary text-[#A1A1AA]'
                     }`}
                   >
                     Все
@@ -343,10 +336,8 @@ export function TemplateEditorModal({
                       type="button"
                       aria-pressed={muscleFilter === muscle}
                       onClick={() => setMuscleFilter(muscle)}
-                      className={`min-h-[44px] px-3 rounded-xl border text-xs font-medium shrink-0 transition-colors ${
-                        muscleFilter === muscle
-                          ? 'bg-[#DC2626] border-[#DC2626] text-[#F4F4F5]'
-                          : 'bg-[#16161A] border-[#24242A] text-[#A1A1AA] hover:text-[#F4F4F5]'
+                      className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold shrink-0 whitespace-nowrap ${
+                        muscleFilter === muscle ? 'btn-tactile-primary' : 'btn-tactile-secondary text-[#A1A1AA]'
                       }`}
                     >
                       {MUSCLE_LABELS_RU[muscle]}
@@ -354,9 +345,9 @@ export function TemplateEditorModal({
                   ))}
                 </div>
 
-                <div className="max-h-60 overflow-y-auto divide-y divide-[#24242A] border border-[#24242A] rounded-xl bg-[#111114]">
+                <div className="max-h-60 overflow-y-auto divide-y divide-[#26262E] border border-[#26262E] rounded-xl bg-[#131317]">
                   {filteredExercises.length === 0 ? (
-                    <div className="p-4 text-center text-xs text-[#71717A]">
+                    <div className="p-4 text-center text-xs text-[#A1A1AA]">
                       Ничего не найдено
                     </div>
                   ) : (
@@ -367,36 +358,31 @@ export function TemplateEditorModal({
                           key={ex.id}
                           type="button"
                           onClick={() => handleAddExercise(ex.id)}
-                          className="w-full min-h-[56px] px-3 py-2 flex items-center gap-3 text-left hover:bg-[#1C1C22] active:bg-[#1F1F26] transition-colors"
+                          className="w-full min-h-[58px] px-3 py-2 flex items-center gap-3 text-left hover:bg-[#1B1B21] active:bg-[#26262E]/60 transition-colors"
                         >
                           <ExerciseIllustration
                             pose={ex.pose}
+                            exerciseId={ex.id}
+                            imageUrl={ex.imageUrl}
                             primaryMuscles={ex.primaryMuscles}
                             secondaryMuscles={ex.secondaryMuscles}
                             size="sm"
                             className="w-10 h-10"
                           />
                           <div className="min-w-0 flex-1">
-                            <div className="text-sm font-medium text-[#F4F4F5] truncate">
+                            <div className="text-sm font-medium text-[#F4F4F5] line-clamp-1">
                               {ex.name}
                             </div>
-                            <div className="text-xs text-[#71717A] truncate">
-                              {ex.primaryMuscles
-                                .map((m) => MUSCLE_LABELS_RU[m])
-                                .join(', ')}
+                            <div className="text-xs text-[#A1A1AA] truncate">
+                              {ex.primaryMuscles.map((m) => MUSCLE_LABELS_RU[m]).join(', ')}
                             </div>
                           </div>
                           {addedCount > 0 ? (
-                            <span className="text-xs font-medium text-[#EF4444] tabular-nums shrink-0">
+                            <span className="text-xs font-semibold text-[#EF4444] tabular-nums shrink-0">
                               ×{addedCount}
                             </span>
                           ) : (
-                            <Plus
-                              size={18}
-                              strokeWidth={1.75}
-                              className="text-[#A1A1AA] shrink-0"
-                              aria-hidden="true"
-                            />
+                            <Plus size={18} strokeWidth={1.75} className="text-[#D4D4D8] shrink-0" aria-hidden="true" />
                           )}
                         </button>
                       );
@@ -407,8 +393,8 @@ export function TemplateEditorModal({
             )}
 
             {items.length === 0 ? (
-              <div className="bg-[#16161A] border border-dashed border-[#24242A] rounded-2xl p-5 text-center text-sm text-[#71717A]">
-                В шаблоне пока нет упражнений. Нажмите «Добавить» выше.
+              <div className="card-elevated border-dashed rounded-2xl p-5 text-center text-sm text-[#A1A1AA]">
+                В шаблоне пока нет упражнений. Нажми «Добавить» выше.
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -417,34 +403,36 @@ export function TemplateEditorModal({
                   return (
                     <div
                       key={`${item.exerciseId}-${idx}`}
-                      className="bg-[#16161A] border border-[#24242A] rounded-2xl p-3 space-y-3"
+                      className="card-elevated rounded-2xl p-3 space-y-3"
                     >
                       <div className="flex items-center gap-2.5">
                         {def ? (
                           <ExerciseIllustration
                             pose={def.pose}
+                            exerciseId={def.id}
+                            imageUrl={def.imageUrl}
                             primaryMuscles={def.primaryMuscles}
                             secondaryMuscles={def.secondaryMuscles}
                             size="sm"
                           />
                         ) : (
-                          <div className="w-12 h-12 rounded-xl bg-[#0C0C0F] border border-[#24242A] shrink-0" />
+                          <div className="w-12 h-12 rounded-xl bg-[#1B1B21] border border-[#26262E] shrink-0" />
                         )}
                         <div className="min-w-0 flex-1">
-                          <div className="text-sm font-medium text-[#F4F4F5] truncate">
+                          <div className="text-sm font-semibold text-[#F4F4F5] line-clamp-2 leading-snug">
                             {def ? def.name : 'Удалённое упражнение'}
                           </div>
-                          <div className="text-xs text-[#71717A] tabular-nums">
+                          <div className="text-xs text-[#A1A1AA] tabular-nums">
                             Позиция {idx + 1}
                           </div>
                         </div>
-                        <div className="flex items-center gap-0.5 shrink-0">
+                        <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
                             onClick={() => handleMove(idx, -1)}
                             disabled={idx === 0}
                             aria-label="Переместить выше"
-                            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#1C1C22] disabled:opacity-30 transition-colors"
+                            className="btn-tactile-secondary min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#D4D4D8] disabled:opacity-30"
                           >
                             <ArrowUp size={16} strokeWidth={1.75} aria-hidden="true" />
                           </button>
@@ -453,7 +441,7 @@ export function TemplateEditorModal({
                             onClick={() => handleMove(idx, 1)}
                             disabled={idx === items.length - 1}
                             aria-label="Переместить ниже"
-                            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#1C1C22] disabled:opacity-30 transition-colors"
+                            className="btn-tactile-secondary min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#D4D4D8] disabled:opacity-30"
                           >
                             <ArrowDown size={16} strokeWidth={1.75} aria-hidden="true" />
                           </button>
@@ -461,7 +449,7 @@ export function TemplateEditorModal({
                             type="button"
                             onClick={() => handleRemove(idx)}
                             aria-label="Убрать из шаблона"
-                            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#A1A1AA] hover:text-[#EF4444] hover:bg-[#1C1C22] transition-colors"
+                            className="btn-tactile-secondary min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#A1A1AA] hover:text-[#EF4444]"
                           >
                             <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
                           </button>
@@ -470,7 +458,7 @@ export function TemplateEditorModal({
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-1">
-                          <span className="block text-xs text-[#A1A1AA]">
+                          <span className="block text-xs font-medium text-[#A1A1AA]">
                             Рабочих подходов
                           </span>
                           <div className="flex items-center gap-1.5">
@@ -482,11 +470,11 @@ export function TemplateEditorModal({
                                   targetSets: Math.max(1, item.targetSets - 1),
                                 })
                               }
-                              className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0C0C0F] border border-[#24242A] text-[#F4F4F5] flex items-center justify-center hover:bg-[#1C1C22]"
+                              className="btn-tactile-secondary min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center"
                             >
                               <Minus size={16} strokeWidth={1.75} aria-hidden="true" />
                             </button>
-                            <div className="flex-1 min-h-[44px] rounded-xl bg-[#0C0C0F] border border-[#24242A] flex items-center justify-center text-sm font-semibold text-[#F4F4F5] tabular-nums">
+                            <div className="card-inset flex-1 min-h-[44px] rounded-xl flex items-center justify-center text-sm font-semibold text-[#F4F4F5] tabular-nums">
                               {item.targetSets}
                             </div>
                             <button
@@ -497,7 +485,7 @@ export function TemplateEditorModal({
                                   targetSets: Math.min(10, item.targetSets + 1),
                                 })
                               }
-                              className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0C0C0F] border border-[#24242A] text-[#F4F4F5] flex items-center justify-center hover:bg-[#1C1C22]"
+                              className="btn-tactile-secondary min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center"
                             >
                               <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
                             </button>
@@ -505,10 +493,7 @@ export function TemplateEditorModal({
                         </div>
 
                         <div className="space-y-1">
-                          <label
-                            htmlFor={`tpl-reps-${idx}`}
-                            className="block text-xs text-[#A1A1AA]"
-                          >
+                          <label htmlFor={`tpl-reps-${idx}`} className="block text-xs font-medium text-[#A1A1AA]">
                             Целевые повторения
                           </label>
                           <input
@@ -521,13 +506,13 @@ export function TemplateEditorModal({
                               })
                             }
                             placeholder="6–8"
-                            className="w-full min-h-[44px] px-3 rounded-xl bg-[#0C0C0F] border border-[#24242A] text-base text-[#F4F4F5] placeholder:text-[#71717A] tabular-nums focus:outline-none focus:border-[#DC2626]"
+                            className="card-inset w-full min-h-[44px] px-3 rounded-xl text-base text-[#F4F4F5] placeholder:text-[#A1A1AA] tabular-nums focus:outline-none focus:border-[#EF4444]"
                           />
                         </div>
                       </div>
 
                       <div className="space-y-1">
-                        <span className="block text-xs text-[#A1A1AA]">
+                        <span className="block text-xs font-medium text-[#A1A1AA]">
                           Целевой RIR (запас повторений)
                         </span>
                         <div className="grid grid-cols-5 gap-1.5">
@@ -538,13 +523,9 @@ export function TemplateEditorModal({
                                 key={rir}
                                 type="button"
                                 aria-pressed={active}
-                                onClick={() =>
-                                  handleUpdateItem(idx, { targetRir: rir })
-                                }
-                                className={`min-h-[44px] rounded-xl border text-xs font-medium tabular-nums transition-colors ${
-                                  active
-                                    ? 'bg-[#DC2626] border-[#DC2626] text-[#F4F4F5]'
-                                    : 'bg-[#0C0C0F] border-[#24242A] text-[#A1A1AA] hover:text-[#F4F4F5]'
+                                onClick={() => handleUpdateItem(idx, { targetRir: rir })}
+                                className={`min-h-[44px] rounded-xl text-xs font-semibold tabular-nums ${
+                                  active ? 'btn-tactile-primary' : 'btn-tactile-secondary text-[#A1A1AA]'
                                 }`}
                               >
                                 {rir === 4 ? '4+' : rir}
@@ -561,13 +542,8 @@ export function TemplateEditorModal({
           </div>
 
           <div className="pt-2 safe-bottom">
-            <button
-              type="submit"
-              className="w-full min-h-[48px] rounded-xl bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#991B1B] text-sm font-semibold text-[#F4F4F5] transition-colors"
-            >
-              {isBuiltInSource
-                ? 'Сохранить как свой шаблон'
-                : 'Сохранить шаблон'}
+            <button type="submit" className="btn-tactile-primary w-full min-h-[48px] rounded-xl text-sm font-semibold">
+              {isBuiltInSource ? 'Сохранить как свой шаблон' : 'Сохранить шаблон'}
             </button>
           </div>
         </form>

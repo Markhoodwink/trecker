@@ -1,5 +1,14 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, ChevronDown, ChevronUp, Play, Plus, StickyNote, Trash2 } from 'lucide-react';
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Play,
+  Plus,
+  StickyNote,
+  Trash2,
+} from 'lucide-react';
 import {
   MUSCLE_LABELS_RU,
   type ActiveWorkoutDraft,
@@ -16,6 +25,7 @@ import { formatTonnageKg, generateId } from '../lib/format';
 import { ExerciseIllustration } from './ExerciseIllustration';
 import { ExercisePickerModal } from './ExercisePickerModal';
 import { SetRow } from './SetRow';
+import { TemplateMusclePreview } from './TemplateMusclePreview';
 
 export interface WorkoutViewProps {
   activeDraft: ActiveWorkoutDraft | null;
@@ -37,14 +47,14 @@ interface CompletedWorkoutSummary {
   muscles: MuscleGroup[];
 }
 
-const CARD = 'rounded-2xl border border-[#24242A] bg-[#16161A] p-4';
-const CHIP = 'rounded-lg border border-[#24242A] bg-[#0C0C0F] px-2.5 py-1 text-xs';
+const CARD = 'card-elevated rounded-2xl p-4';
+const CHIP = 'rounded-lg border border-[#26262E] bg-[#1B1B21] px-2.5 py-1 text-xs';
 const ICON_BTN =
-  'flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[#24242A] bg-[#0C0C0F] text-[#A1A1AA] transition-colors hover:border-[#3F3F46] hover:text-[#F4F4F5] disabled:opacity-35';
+  'btn-tactile-secondary flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-35';
 const SECONDARY_BTN =
-  'flex min-h-[44px] items-center justify-center rounded-xl border border-[#24242A] bg-[#0C0C0F] px-4 text-sm font-medium text-[#F4F4F5] transition-colors hover:border-[#3F3F46]';
+  'btn-tactile-secondary flex min-h-[44px] items-center justify-center rounded-xl px-4 text-sm font-medium text-[#F4F4F5]';
 const PRIMARY_BTN =
-  'flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#DC2626] px-4 text-[15px] font-medium text-[#F4F4F5] transition-colors hover:bg-[#B91C1C]';
+  'btn-tactile-primary flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-[15px] font-semibold';
 
 function pluralizeExercisesRu(count: number): string {
   const mod10 = count % 10;
@@ -82,29 +92,34 @@ function computeExercisesSummary(
   return { workingSets, tonnageKg: Math.round(tonnageKg), muscles: Array.from(muscleSet) };
 }
 
-function getUniqueMusclesForTemplate(
+function getTemplateMuscles(
   template: WorkoutTemplate,
   exerciseMap: Map<string, ExerciseDefinition>,
-): MuscleGroup[] {
-  const set = new Set<MuscleGroup>();
+): { primaryMuscles: MuscleGroup[]; secondaryMuscles: MuscleGroup[] } {
+  const primarySet = new Set<MuscleGroup>();
+  const secondarySet = new Set<MuscleGroup>();
+
   for (const item of template.items) {
     const def = exerciseMap.get(item.exerciseId);
-    if (def) {
-      for (const muscle of def.primaryMuscles) set.add(muscle);
-    }
+    if (!def) continue;
+    for (const muscle of def.primaryMuscles) primarySet.add(muscle);
+    for (const muscle of def.secondaryMuscles) secondarySet.add(muscle);
   }
-  return Array.from(set);
+
+  const primaryMuscles = Array.from(primarySet);
+  const secondaryMuscles = Array.from(secondarySet).filter((m) => !primarySet.has(m));
+  return { primaryMuscles, secondaryMuscles };
 }
 
 function StatsStrip({ workingSets, tonnageKg }: { workingSets: number; tonnageKg: number }) {
   return (
-    <div className="grid grid-cols-2 gap-2">
-      <div className="rounded-xl border border-[#24242A] bg-[#0C0C0F] px-3 py-2.5">
-        <p className="text-xs text-[#71717A]">Рабочих подходов</p>
+    <div className="grid grid-cols-2 gap-2.5">
+      <div className="card-inset rounded-xl px-3 py-2.5">
+        <p className="text-xs text-[#A1A1AA]">Рабочих подходов</p>
         <p className="mt-0.5 text-lg font-semibold tabular-nums text-[#F4F4F5]">{workingSets}</p>
       </div>
-      <div className="rounded-xl border border-[#24242A] bg-[#0C0C0F] px-3 py-2.5">
-        <p className="text-xs text-[#71717A]">Рабочий тоннаж</p>
+      <div className="card-inset rounded-xl px-3 py-2.5">
+        <p className="text-xs text-[#A1A1AA]">Рабочий тоннаж</p>
         <p className="mt-0.5 text-lg font-semibold tabular-nums text-[#F4F4F5]">
           {formatTonnageKg(tonnageKg)}
         </p>
@@ -152,7 +167,12 @@ export function WorkoutView({
         if (set.reps > 0) fillableAny += 1;
       }
     }
-    return { workingSets: summary.workingSets, tonnageKg: summary.tonnageKg, completedAny, fillableAny };
+    return {
+      workingSets: summary.workingSets,
+      tonnageKg: summary.tonnageKg,
+      completedAny,
+      fillableAny,
+    };
   }, [activeDraft, exerciseMap]);
 
   const resetLocalPanels = () => {
@@ -314,67 +334,123 @@ export function WorkoutView({
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#EF4444]" strokeWidth={1.75} />
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-medium text-[#A1A1AA]">Тренировка сохранена</p>
-                <h2 className="mt-0.5 text-lg font-semibold leading-snug text-[#F4F4F5]">{lastCompletedSummary.title}</h2>
+                <h2 className="mt-0.5 text-lg font-semibold leading-snug text-[#F4F4F5]">
+                  {lastCompletedSummary.title}
+                </h2>
               </div>
             </div>
-            <StatsStrip workingSets={lastCompletedSummary.workingSets} tonnageKg={lastCompletedSummary.tonnageKg} />
+            <StatsStrip
+              workingSets={lastCompletedSummary.workingSets}
+              tonnageKg={lastCompletedSummary.tonnageKg}
+            />
             {lastCompletedSummary.muscles.length > 0 && (
               <div>
-                <p className="mb-1.5 text-xs text-[#71717A]">Задействованные мышцы</p>
+                <p className="mb-1.5 text-xs text-[#A1A1AA]">Задействованные мышцы</p>
                 <div className="flex flex-wrap gap-1.5">
                   {lastCompletedSummary.muscles.map((muscle) => (
-                    <span key={muscle} className={`${CHIP} font-medium text-[#A1A1AA]`}>{MUSCLE_LABELS_RU[muscle]}</span>
+                    <span key={muscle} className={`${CHIP} font-medium text-[#D4D4D8]`}>
+                      {MUSCLE_LABELS_RU[muscle]}
+                    </span>
                   ))}
                 </div>
               </div>
             )}
             <div className="flex flex-col gap-2 pt-1 sm:flex-row">
               {onOpenOverview && (
-                <button type="button" onClick={onOpenOverview} className="flex min-h-[44px] flex-1 items-center justify-center rounded-xl bg-[#DC2626] px-4 text-sm font-medium text-[#F4F4F5] transition-colors hover:bg-[#B91C1C]">К обзору</button>
+                <button
+                  type="button"
+                  onClick={onOpenOverview}
+                  className="btn-tactile-primary flex min-h-[44px] flex-1 items-center justify-center rounded-xl px-4 text-sm font-semibold"
+                >
+                  К обзору
+                </button>
               )}
-              <button type="button" onClick={handleStartEmpty} className={onOpenOverview ? `${SECONDARY_BTN} flex-1` : 'flex min-h-[44px] flex-1 items-center justify-center rounded-xl bg-[#DC2626] px-4 text-sm font-medium text-[#F4F4F5] transition-colors hover:bg-[#B91C1C]'}>Новая тренировка</button>
+              <button
+                type="button"
+                onClick={handleStartEmpty}
+                className={
+                  onOpenOverview
+                    ? `${SECONDARY_BTN} flex-1`
+                    : 'btn-tactile-primary flex min-h-[44px] flex-1 items-center justify-center rounded-xl px-4 text-sm font-semibold'
+                }
+              >
+                Новая тренировка
+              </button>
             </div>
           </section>
         )}
 
-        <section className={CARD}>
-          <h1 className="text-lg font-semibold text-[#F4F4F5]">Тренировка</h1>
-          <p className="mt-1 text-sm text-[#A1A1AA]">Начните с чистого листа или выберите готовый шаблон.</p>
-          <button type="button" onClick={handleStartEmpty} className={`${PRIMARY_BTN} mt-4`}>
-            <Plus className="h-5 w-5" strokeWidth={1.75} />
-            Пустая тренировка
-          </button>
-        </section>
+        <button
+          type="button"
+          onClick={handleStartEmpty}
+          className="btn-tactile-primary flex w-full items-center gap-3.5 rounded-2xl p-4 text-left"
+        >
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/15">
+            <Plus className="h-6 w-6 text-[#F4F4F5]" strokeWidth={2} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-base font-semibold leading-snug text-[#F4F4F5]">
+              Пустая тренировка
+            </span>
+            <span className="mt-0.5 block text-xs leading-snug text-[#F4F4F5]/80">
+              Начни с чистого листа или выбери готовый шаблон
+            </span>
+          </span>
+          <ChevronRight className="h-5 w-5 shrink-0 text-[#F4F4F5]/75" strokeWidth={2} />
+        </button>
 
         <section className="space-y-3">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-sm font-semibold text-[#F4F4F5]">Шаблоны тренировок</h2>
-            <span className="text-xs tabular-nums text-[#71717A]">{activeTemplates.length}</span>
+            <span className="text-xs tabular-nums text-[#A1A1AA]">{activeTemplates.length}</span>
           </div>
           {activeTemplates.length === 0 ? (
-            <div className={`${CARD} text-sm text-[#A1A1AA]`}>Шаблонов пока нет. Вы можете начать пустую тренировку выше.</div>
+            <div className={`${CARD} text-sm text-[#A1A1AA]`}>
+              Шаблонов пока нет. Можешь начать пустую тренировку выше.
+            </div>
           ) : (
             <div className="space-y-2.5">
               {activeTemplates.map((template) => {
-                const muscles = getUniqueMusclesForTemplate(template, exerciseMap);
+                const { primaryMuscles, secondaryMuscles } = getTemplateMuscles(
+                  template,
+                  exerciseMap,
+                );
                 return (
-                  <article key={template.id} className={CARD}>
-                    <div className="flex items-start justify-between gap-3">
+                  <article key={template.id} className={`${CARD} space-y-3`}>
+                    <div className="flex items-start gap-3">
                       <div className="min-w-0 flex-1">
-                        <h3 className="text-base font-semibold leading-snug text-[#F4F4F5]">{template.name}</h3>
-                        {template.description && <p className="mt-1 text-sm leading-snug text-[#A1A1AA]">{template.description}</p>}
+                        <h3 className="text-base font-semibold leading-snug text-[#F4F4F5]">
+                          {template.name}
+                        </h3>
+                        {template.description && (
+                          <p className="mt-1 text-sm leading-snug text-[#A1A1AA]">
+                            {template.description}
+                          </p>
+                        )}
+                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                          <span className={`${CHIP} font-medium tabular-nums text-[#F4F4F5]`}>
+                            {pluralizeExercisesRu(template.items.length)}
+                          </span>
+                          {primaryMuscles.map((muscle) => (
+                            <span key={muscle} className={`${CHIP} text-[#D4D4D8]`}>
+                              {MUSCLE_LABELS_RU[muscle]}
+                            </span>
+                          ))}
+                        </div>
                       </div>
-                      <button type="button" onClick={() => handleStartTemplate(template)} className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-[#24242A] bg-[#0C0C0F] px-3.5 text-sm font-medium text-[#F4F4F5] transition-colors hover:border-[#DC2626]">
-                        <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
-                        Начать
-                      </button>
+                      <TemplateMusclePreview
+                        primaryMuscles={primaryMuscles}
+                        secondaryMuscles={secondaryMuscles}
+                      />
                     </div>
-                    <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                      <span className={`${CHIP} font-medium tabular-nums text-[#F4F4F5]`}>{pluralizeExercisesRu(template.items.length)}</span>
-                      {muscles.map((muscle) => (
-                        <span key={muscle} className={`${CHIP} text-[#A1A1AA]`}>{MUSCLE_LABELS_RU[muscle]}</span>
-                      ))}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleStartTemplate(template)}
+                      className={`${SECONDARY_BTN} w-full gap-1.5 hover:border-[#EF4444]/60`}
+                    >
+                      <Play className="h-3.5 w-3.5 text-[#EF4444]" strokeWidth={2} />
+                      Начать
+                    </button>
                   </article>
                 );
               })}
@@ -389,7 +465,10 @@ export function WorkoutView({
     <div className="space-y-4">
       <section className={`${CARD} space-y-3`}>
         <div>
-          <label htmlFor="workout-title-input" className="mb-1.5 block text-xs font-medium text-[#A1A1AA]">
+          <label
+            htmlFor="workout-title-input"
+            className="mb-1.5 block text-xs font-medium text-[#A1A1AA]"
+          >
             Название тренировки
           </label>
           <input
@@ -398,7 +477,7 @@ export function WorkoutView({
             value={activeDraft.title}
             onChange={(e) => updateDraft((prev) => ({ ...prev, title: e.target.value }))}
             placeholder="Например: Верх тела"
-            className="min-h-[44px] w-full rounded-xl border border-[#24242A] bg-[#0C0C0F] px-3 text-base font-semibold text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#DC2626] focus:outline-none"
+            className="min-h-[44px] w-full rounded-xl border border-[#26262E] bg-[#09090B] px-3 text-base font-semibold text-[#F4F4F5] placeholder:text-[#A1A1AA] focus:border-[#EF4444] focus:outline-none"
           />
         </div>
         <StatsStrip workingSets={draftStats.workingSets} tonnageKg={draftStats.tonnageKg} />
@@ -409,7 +488,11 @@ export function WorkoutView({
             className={`${SECONDARY_BTN} gap-2 text-[#A1A1AA] hover:text-[#F4F4F5]`}
           >
             <StickyNote className="h-4 w-4" strokeWidth={1.75} />
-            {isNotesOpen ? 'Скрыть заметку' : activeDraft.notes.trim() ? 'Показать заметку' : 'Заметка к тренировке'}
+            {isNotesOpen
+              ? 'Скрыть заметку'
+              : activeDraft.notes.trim()
+                ? 'Показать заметку'
+                : 'Заметка к тренировке'}
           </button>
           {isNotesOpen && (
             <textarea
@@ -418,17 +501,17 @@ export function WorkoutView({
               rows={3}
               placeholder="Самочувствие, техника, особенности зала"
               aria-label="Заметка к тренировке"
-              className="mt-2 w-full rounded-xl border border-[#24242A] bg-[#0C0C0F] p-3 text-base text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#DC2626] focus:outline-none"
+              className="mt-2 w-full rounded-xl border border-[#26262E] bg-[#09090B] p-3 text-base text-[#F4F4F5] placeholder:text-[#A1A1AA] focus:border-[#EF4444] focus:outline-none"
             />
           )}
         </div>
       </section>
 
       {activeDraft.exercises.length === 0 ? (
-        <div className={`${CARD} py-5 text-center`}>
+        <div className={`${CARD} py-6 text-center`}>
           <p className="text-sm font-medium text-[#F4F4F5]">В тренировке пока нет упражнений</p>
-          <p className="mt-1 text-xs text-[#71717A]">
-            Добавьте первое упражнение из каталога, чтобы начать запись подходов.
+          <p className="mt-1 text-xs text-[#A1A1AA]">
+            Добавь первое упражнение из каталога, чтобы начать запись подходов.
           </p>
         </div>
       ) : (
@@ -441,17 +524,19 @@ export function WorkoutView({
             const awaitingDelete = pendingDeleteExerciseId === log.id;
 
             return (
-              <article key={log.id} className="rounded-2xl border border-[#24242A] bg-[#16161A] p-3">
+              <article key={log.id} className="card-elevated rounded-2xl p-3.5">
                 <div className="flex items-start gap-3">
                   {def ? (
                     <ExerciseIllustration
                       pose={def.pose}
+                      exerciseId={def.id}
+                      imageUrl={def.imageUrl}
                       primaryMuscles={def.primaryMuscles}
                       secondaryMuscles={def.secondaryMuscles}
                       size="md"
                     />
                   ) : (
-                    <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[14px] border border-[#24242A] bg-[#0C0C0F] text-xs text-[#71717A]">
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[#26262E] bg-[#1B1B21] text-xs text-[#A1A1AA]">
                       —
                     </div>
                   )}
@@ -459,20 +544,38 @@ export function WorkoutView({
                     <h3 className="text-base font-semibold leading-snug text-[#F4F4F5]">
                       {def?.name ?? 'Упражнение'}
                     </h3>
-                    {def?.equipmentLabel && <p className="mt-0.5 text-xs text-[#71717A]">{def.equipmentLabel}</p>}
+                    {def?.equipmentLabel && (
+                      <p className="mt-0.5 text-xs text-[#A1A1AA]">{def.equipmentLabel}</p>
+                    )}
                     {hint.lastSessionLabel && (
-                      <p className="mt-1 text-xs tabular-nums text-[#A1A1AA]">{hint.lastSessionLabel}</p>
+                      <p className="mt-1.5 inline-block rounded-lg border border-[#26262E] bg-[#1B1B21] px-2 py-0.5 text-xs font-medium tabular-nums text-[#D4D4D8]">
+                        {hint.lastSessionLabel}
+                      </p>
                     )}
                   </div>
                 </div>
 
-                <div className="mt-2.5 flex items-center justify-between gap-2 border-b border-[#24242A] pb-2.5">
-                  <p className="min-w-0 flex-1 text-xs leading-snug text-[#71717A]">{hint.targetHint}</p>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <button type="button" onClick={() => handleMoveExercise(exIndex, -1)} disabled={exIndex === 0} aria-label="Переместить упражнение выше" className={ICON_BTN}>
+                <div className="mt-3 flex items-center justify-between gap-2 border-b border-[#26262E] pb-2.5">
+                  <p className="min-w-0 flex-1 text-xs leading-snug text-[#A1A1AA]">
+                    {hint.targetHint}
+                  </p>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleMoveExercise(exIndex, -1)}
+                      disabled={exIndex === 0}
+                      aria-label="Переместить упражнение выше"
+                      className={ICON_BTN}
+                    >
                       <ChevronUp className="h-4 w-4" strokeWidth={1.75} />
                     </button>
-                    <button type="button" onClick={() => handleMoveExercise(exIndex, 1)} disabled={exIndex === activeDraft.exercises.length - 1} aria-label="Переместить упражнение ниже" className={ICON_BTN}>
+                    <button
+                      type="button"
+                      onClick={() => handleMoveExercise(exIndex, 1)}
+                      disabled={exIndex === activeDraft.exercises.length - 1}
+                      aria-label="Переместить упражнение ниже"
+                      className={ICON_BTN}
+                    >
                       <ChevronDown className="h-4 w-4" strokeWidth={1.75} />
                     </button>
                     <button
@@ -481,8 +584,8 @@ export function WorkoutView({
                       aria-label="Удалить упражнение"
                       className={
                         awaitingDelete
-                          ? 'flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[#EF4444] bg-[#7F1D1D] text-[#F4F4F5] transition-colors'
-                          : `${ICON_BTN} text-[#71717A]`
+                          ? 'btn-tactile-primary flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl'
+                          : ICON_BTN
                       }
                     >
                       <Trash2 className="h-4 w-4" strokeWidth={1.75} />
@@ -491,13 +594,23 @@ export function WorkoutView({
                 </div>
 
                 {awaitingDelete && (
-                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#7F1D1D] bg-[#0C0C0F] p-2.5">
-                    <span className="text-xs text-[#F4F4F5]">Удалить упражнение вместе с отмеченными подходами?</span>
+                  <div className="card-inset mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border-[#EF4444]/60 p-3">
+                    <span className="text-xs text-[#F4F4F5]">
+                      Удалить упражнение вместе с отмеченными подходами?
+                    </span>
                     <div className="flex items-center gap-2">
-                      <button type="button" onClick={() => setPendingDeleteExerciseId(null)} className="min-h-[44px] rounded-lg border border-[#24242A] bg-[#16161A] px-3 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F4F5]">
+                      <button
+                        type="button"
+                        onClick={() => setPendingDeleteExerciseId(null)}
+                        className="btn-tactile-secondary min-h-[44px] rounded-xl px-3 text-xs font-medium text-[#D4D4D8]"
+                      >
                         Отмена
                       </button>
-                      <button type="button" onClick={() => handleRemoveExercise(log)} className="min-h-[44px] rounded-lg bg-[#DC2626] px-3 text-xs font-medium text-[#F4F4F5] hover:bg-[#B91C1C]">
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveExercise(log)}
+                        className="btn-tactile-primary min-h-[44px] rounded-xl px-3 text-xs font-semibold"
+                      >
                         Удалить
                       </button>
                     </div>
@@ -518,7 +631,11 @@ export function WorkoutView({
                   ))}
                 </div>
 
-                <button type="button" onClick={() => handleAddSet(log.id, log.exerciseId, inputMode)} className={`${SECONDARY_BTN} mt-2.5 w-full gap-1.5`}>
+                <button
+                  type="button"
+                  onClick={() => handleAddSet(log.id, log.exerciseId, inputMode)}
+                  className={`${SECONDARY_BTN} mt-3 w-full gap-1.5`}
+                >
                   <Plus className="h-4 w-4" strokeWidth={1.75} />
                   Добавить подход
                 </button>
@@ -531,48 +648,91 @@ export function WorkoutView({
       <button
         type="button"
         onClick={() => setIsPickerOpen(true)}
-        className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#3F3F46] bg-[#16161A] px-4 text-[15px] font-medium text-[#F4F4F5] transition-colors hover:border-[#DC2626]"
+        className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[#3F3F46] bg-[#131317] px-4 text-[15px] font-medium text-[#F4F4F5] transition-colors hover:border-[#EF4444]"
       >
         <Plus className="h-5 w-5" strokeWidth={1.75} />
         Добавить упражнение
       </button>
 
       {finishPromptOpen && (
-        <section className="space-y-3 rounded-2xl border border-[#7F1D1D] bg-[#16161A] p-4">
+        <section className="card-elevated space-y-3 rounded-2xl border-[#EF4444]/60 p-4">
           <div>
             <h3 className="text-base font-semibold text-[#F4F4F5]">Нет отмеченных подходов</h3>
             <p className="mt-1 text-sm text-[#A1A1AA]">
               {draftStats.fillableAny > 0
-                ? 'Вы ещё не отметили ни одного подхода выполненным. Как поступить с тренировкой?'
-                : 'Заполненные подходы отсутствуют. Продолжите запись или удалите пустую тренировку.'}
+                ? 'Ты ещё не отметил ни одного подхода выполненным. Как поступить с тренировкой?'
+                : 'Заполненные подходы отсутствуют. Продолжи запись или удали пустую тренировку.'}
             </p>
           </div>
           <div className="flex flex-col gap-2">
             {draftStats.fillableAny > 0 && (
-              <button type="button" onClick={handleMarkFilledAndFinish} className="flex min-h-[44px] w-full items-center justify-center rounded-xl bg-[#DC2626] px-4 text-sm font-medium text-[#F4F4F5] transition-colors hover:bg-[#B91C1C]">Отметить заполненные и завершить</button>
+              <button
+                type="button"
+                onClick={handleMarkFilledAndFinish}
+                className="btn-tactile-primary flex min-h-[44px] w-full items-center justify-center rounded-xl px-4 text-sm font-semibold"
+              >
+                Отметить заполненные и завершить
+              </button>
             )}
-            <button type="button" onClick={() => setFinishPromptOpen(false)} className={`${SECONDARY_BTN} w-full`}>Продолжить заполнение</button>
-            <button type="button" onClick={handleDiscardDraft} className={`${SECONDARY_BTN} w-full text-[#A1A1AA] hover:border-[#7F1D1D] hover:text-[#F4F4F5]`}>Удалить пустую</button>
+            <button
+              type="button"
+              onClick={() => setFinishPromptOpen(false)}
+              className={`${SECONDARY_BTN} w-full`}
+            >
+              Продолжить заполнение
+            </button>
+            <button
+              type="button"
+              onClick={handleDiscardDraft}
+              className={`${SECONDARY_BTN} w-full text-[#A1A1AA] hover:border-[#EF4444]/60 hover:text-[#F4F4F5]`}
+            >
+              Удалить пустую
+            </button>
           </div>
         </section>
       )}
 
       {confirmCancelOpen && (
-        <section className="space-y-3 rounded-2xl border border-[#7F1D1D] bg-[#16161A] p-4">
+        <section className="card-elevated space-y-3 rounded-2xl border-[#EF4444]/60 p-4">
           <div>
             <h3 className="text-base font-semibold text-[#F4F4F5]">Отменить текущую тренировку?</h3>
-            <p className="mt-1 text-sm text-[#A1A1AA]">Все записанные в этом черновике подходы будут удалены.</p>
+            <p className="mt-1 text-sm text-[#A1A1AA]">
+              Все записанные в этом черновике подходы будут удалены.
+            </p>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
-            <button type="button" onClick={() => setConfirmCancelOpen(false)} className={`${SECONDARY_BTN} flex-1`}>Остаться</button>
-            <button type="button" onClick={handleDiscardDraft} className="flex min-h-[44px] flex-1 items-center justify-center rounded-xl bg-[#991B1B] px-4 text-sm font-medium text-[#F4F4F5] transition-colors hover:bg-[#DC2626]">Удалить черновик</button>
+            <button
+              type="button"
+              onClick={() => setConfirmCancelOpen(false)}
+              className={`${SECONDARY_BTN} flex-1`}
+            >
+              Остаться
+            </button>
+            <button
+              type="button"
+              onClick={handleDiscardDraft}
+              className="btn-tactile-primary flex min-h-[44px] flex-1 items-center justify-center rounded-xl px-4 text-sm font-semibold"
+            >
+              Удалить черновик
+            </button>
           </div>
         </section>
       )}
 
       <div className="space-y-2 pb-2 pt-1">
-        <button type="button" onClick={handleFinishClick} className={PRIMARY_BTN}>Завершить тренировку</button>
-        <button type="button" onClick={() => { setFinishPromptOpen(false); setConfirmCancelOpen(true); }} className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[#24242A] bg-[#16161A] px-4 text-sm font-medium text-[#A1A1AA] transition-colors hover:border-[#3F3F46] hover:text-[#F4F4F5]">Отменить</button>
+        <button type="button" onClick={handleFinishClick} className={PRIMARY_BTN}>
+          Завершить тренировку
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setFinishPromptOpen(false);
+            setConfirmCancelOpen(true);
+          }}
+          className={`${SECONDARY_BTN} w-full text-[#A1A1AA] hover:text-[#F4F4F5]`}
+        >
+          Отменить
+        </button>
       </div>
 
       <ExercisePickerModal

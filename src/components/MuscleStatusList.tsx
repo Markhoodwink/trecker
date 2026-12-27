@@ -1,11 +1,22 @@
 import { ChevronRight } from 'lucide-react';
-import type { MuscleAnalysis, MuscleGroup } from '../../shared/types';
+import type {
+  MuscleAnalysis,
+  MuscleGroup,
+  MuscleReadinessStatus,
+} from '../../shared/types';
 
 export interface MuscleStatusListProps {
   items: MuscleAnalysis[];
   selectedMuscle?: MuscleGroup | null;
   onSelectMuscle: (muscle: MuscleGroup) => void;
 }
+
+const STATUS_TEXT_COLORS: Record<MuscleReadinessStatus, string> = {
+  overloaded: '#EF4444',
+  recovering: '#F59E0B',
+  ready: '#D4D4D8',
+  fresh: '#71717A',
+};
 
 function formatDaysLabel(days: number | null): string {
   if (days === null) return 'Ещё не тренировалась';
@@ -27,9 +38,10 @@ export function MuscleStatusList({
   onSelectMuscle,
 }: MuscleStatusListProps) {
   return (
-    <div className="bg-[#16161A] border border-[#24242A] rounded-2xl divide-y divide-[#24242A] overflow-hidden">
+    <div className="card-elevated rounded-2xl divide-y divide-[#26262E] overflow-hidden">
       {items.map((item) => {
         const isSelected = selectedMuscle === item.muscle;
+        const fatigueWidth = Math.max(0, Math.min(100, Math.round(item.fatigueScore)));
 
         return (
           <button
@@ -37,8 +49,8 @@ export function MuscleStatusList({
             type="button"
             aria-pressed={isSelected}
             onClick={() => onSelectMuscle(item.muscle)}
-            className={`min-h-[52px] w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#F4F4F5] ${
-              isSelected ? 'bg-[#1F1F26]' : 'hover:bg-[#1C1C22] active:bg-[#1F1F26]'
+            className={`min-h-[58px] w-full px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#F4F4F5] ${
+              isSelected ? 'bg-[#1B1B21]' : 'hover:bg-[#191920] active:bg-[#1B1B21]'
             }`}
           >
             <div className="flex items-center gap-3 min-w-0">
@@ -48,7 +60,7 @@ export function MuscleStatusList({
                 aria-hidden="true"
               />
               <div className="min-w-0">
-                <div className="text-sm font-medium text-[#F4F4F5] truncate">
+                <div className="text-sm font-semibold text-[#F4F4F5] truncate">
                   {item.labelRu}
                 </div>
                 <div className="text-xs text-[#A1A1AA] tabular-nums truncate">
@@ -57,18 +69,27 @@ export function MuscleStatusList({
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span
-                className={`text-xs font-medium ${
-                  item.status === 'overloaded'
-                    ? 'text-[#EF4444]'
-                    : item.status === 'ready'
-                      ? 'text-[#D4D4D8]'
-                      : 'text-[#A1A1AA]'
-                }`}
-              >
-                {item.statusLabelRu}
-              </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-col items-end gap-1">
+                <span
+                  className="text-xs font-medium leading-none"
+                  style={{ color: STATUS_TEXT_COLORS[item.status] }}
+                >
+                  {item.statusLabelRu}
+                </span>
+                <div
+                  className="w-14 h-1.5 rounded-full bg-[#24242C] overflow-hidden"
+                  aria-hidden="true"
+                >
+                  <div
+                    className="h-full rounded-full transition-all"
+                    style={{
+                      width: `${fatigueWidth}%`,
+                      backgroundColor: item.color,
+                    }}
+                  />
+                </div>
+              </div>
               <ChevronRight size={16} className="text-[#71717A] shrink-0" aria-hidden="true" />
             </div>
           </button>

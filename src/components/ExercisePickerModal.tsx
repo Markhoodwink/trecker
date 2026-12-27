@@ -113,16 +113,21 @@ export function ExercisePickerModal({
       onClick={onClose}
     >
       <div
-        className="flex h-[90dvh] max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t border-[#24242A] bg-[#111114] sm:h-[82dvh] sm:max-w-lg sm:rounded-2xl sm:border"
+        className="sheet-panel flex h-[90dvh] max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-3xl border-t border-[#26262E] sm:h-[82dvh] sm:max-w-lg sm:rounded-2xl sm:border"
         onClick={(e) => e.stopPropagation()}
       >
+        {/* Индикатор свайпа (mobile) */}
+        <div className="flex shrink-0 justify-center pt-2.5 pb-1 sm:hidden" aria-hidden="true">
+          <div className="h-1 w-10 rounded-full bg-[#3F3F46]" />
+        </div>
+
         {/* Шапка */}
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#24242A] px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#26262E] px-4 py-3">
           <div className="min-w-0">
             <h2 className="text-base font-semibold text-[#F4F4F5]">
               Выбор упражнения
             </h2>
-            <p className="text-xs tabular-nums text-[#71717A]">
+            <p className="text-xs tabular-nums text-[#A1A1AA]">
               Найдено: {filteredExercises.length}
             </p>
           </div>
@@ -130,7 +135,7 @@ export function ExercisePickerModal({
             type="button"
             onClick={onClose}
             aria-label="Закрыть"
-            className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-[#24242A] bg-[#16161A] text-[#A1A1AA] transition-colors hover:border-[#3F3F46] hover:text-[#F4F4F5]"
+            className="btn-tactile-secondary flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-[#A1A1AA] hover:text-[#F4F4F5]"
           >
             <X className="h-5 w-5" strokeWidth={1.75} />
           </button>
@@ -140,7 +145,7 @@ export function ExercisePickerModal({
         <div className="shrink-0 px-4 pt-3 pb-2.5">
           <div className="relative flex items-center">
             <Search
-              className="pointer-events-none absolute left-3 h-4 w-4 text-[#71717A]"
+              className="pointer-events-none absolute left-3 h-4 w-4 text-[#A1A1AA]"
               strokeWidth={1.75}
             />
             <input
@@ -149,14 +154,14 @@ export function ExercisePickerModal({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Поиск упражнения"
               aria-label="Поиск упражнения"
-              className="min-h-[44px] w-full rounded-xl border border-[#24242A] bg-[#0C0C0F] py-2 pl-9 pr-12 text-base text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#DC2626] focus:outline-none"
+              className="min-h-[44px] w-full rounded-xl border border-[#26262E] bg-[#09090B] py-2 pl-9 pr-12 text-base text-[#F4F4F5] placeholder:text-[#A1A1AA] focus:border-[#EF4444] focus:outline-none"
             />
             {query.length > 0 && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="Очистить поиск"
-                className="absolute right-0 flex min-h-[44px] min-w-[44px] items-center justify-center text-[#71717A] hover:text-[#F4F4F5]"
+                className="absolute right-0 flex min-h-[44px] min-w-[44px] items-center justify-center text-[#A1A1AA] hover:text-[#F4F4F5]"
               >
                 <X className="h-4 w-4" strokeWidth={1.75} />
               </button>
@@ -166,7 +171,7 @@ export function ExercisePickerModal({
 
         {/* Фильтр по группам мышц */}
         <div
-          className="flex shrink-0 gap-1.5 overflow-x-auto px-4 pb-3"
+          className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto px-4 pb-3"
           role="tablist"
           aria-label="Фильтр по группам мышц"
         >
@@ -175,10 +180,10 @@ export function ExercisePickerModal({
             role="tab"
             aria-selected={selectedMuscle === 'all'}
             onClick={() => setSelectedMuscle('all')}
-            className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-xl border px-3.5 text-sm font-medium transition-colors ${
+            className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-xl px-3.5 text-sm font-medium ${
               selectedMuscle === 'all'
-                ? 'border-[#F4F4F5] bg-[#F4F4F5] text-[#09090B]'
-                : 'border-[#24242A] bg-[#0C0C0F] text-[#A1A1AA] hover:border-[#3F3F46] hover:text-[#F4F4F5]'
+                ? 'btn-tactile-primary'
+                : 'btn-tactile-secondary text-[#A1A1AA] hover:text-[#F4F4F5]'
             }`}
           >
             Все
@@ -192,10 +197,10 @@ export function ExercisePickerModal({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSelectedMuscle(muscle)}
-                className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-xl border px-3.5 text-sm font-medium transition-colors ${
+                className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-xl px-3.5 text-sm font-medium ${
                   active
-                    ? 'border-[#F4F4F5] bg-[#F4F4F5] text-[#09090B]'
-                    : 'border-[#24242A] bg-[#0C0C0F] text-[#A1A1AA] hover:border-[#3F3F46] hover:text-[#F4F4F5]'
+                    ? 'btn-tactile-primary'
+                    : 'btn-tactile-secondary text-[#A1A1AA] hover:text-[#F4F4F5]'
                 }`}
               >
                 {MUSCLE_LABELS_RU[muscle]}
@@ -207,17 +212,17 @@ export function ExercisePickerModal({
         {/* Список упражнений */}
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
           {filteredExercises.length === 0 ? (
-            <div className="rounded-2xl border border-[#24242A] bg-[#16161A] px-4 py-8 text-center">
+            <div className="card-elevated rounded-2xl px-4 py-8 text-center">
               <p className="text-sm font-medium text-[#F4F4F5]">
                 Ничего не найдено
               </p>
-              <p className="mt-1 text-xs text-[#71717A]">
-                Попробуйте изменить запрос или выбрать другую группу мышц.
+              <p className="mt-1 text-xs text-[#A1A1AA]">
+                Попробуй изменить запрос или выбрать другую группу мышц.
               </p>
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#24242A] bg-[#0C0C0F] px-4 text-sm font-medium text-[#F4F4F5] transition-colors hover:border-[#3F3F46]"
+                className="btn-tactile-secondary mt-4 inline-flex min-h-[44px] items-center justify-center rounded-xl px-4 text-sm font-medium text-[#F4F4F5]"
               >
                 Сбросить фильтры
               </button>
@@ -236,13 +241,15 @@ export function ExercisePickerModal({
                     key={exercise.id}
                     type="button"
                     onClick={() => handleSelect(exercise)}
-                    className="flex min-h-[68px] w-full items-center gap-3 rounded-xl border border-[#24242A] bg-[#16161A] p-2.5 text-left transition-colors hover:border-[#3F3F46]"
+                    className="card-elevated flex min-h-[72px] w-full items-center gap-3 rounded-xl p-2.5 text-left transition-colors hover:border-[#3F3F46]"
                   >
                     <ExerciseIllustration
                       pose={exercise.pose}
+                      exerciseId={exercise.id}
+                      imageUrl={exercise.imageUrl}
                       primaryMuscles={exercise.primaryMuscles}
                       secondaryMuscles={exercise.secondaryMuscles}
-                      size="sm"
+                      size="md"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
@@ -250,20 +257,20 @@ export function ExercisePickerModal({
                           {exercise.name}
                         </span>
                         {exercise.isCustom && (
-                          <span className="shrink-0 rounded-md border border-[#3F3F46] bg-[#0C0C0F] px-1.5 py-0.5 text-[11px] font-medium text-[#A1A1AA]">
+                          <span className="shrink-0 rounded-md border border-[#3F3F46] bg-[#1B1B21] px-1.5 py-0.5 text-[11px] font-medium text-[#D4D4D8]">
                             Своё
                           </span>
                         )}
                       </div>
-                      <p className="mt-0.5 text-xs text-[#A1A1AA]">
+                      <p className="mt-0.5 text-xs text-[#D4D4D8]">
                         {primaryLabels}
                       </p>
-                      <p className="mt-0.5 text-xs text-[#71717A]">
+                      <p className="mt-0.5 text-xs text-[#A1A1AA]">
                         {exercise.equipmentLabel} · {modeLabel}
                       </p>
                     </div>
                     <ChevronRight
-                      className="h-4 w-4 shrink-0 text-[#71717A]"
+                      className="h-4 w-4 shrink-0 text-[#A1A1AA]"
                       strokeWidth={1.75}
                     />
                   </button>
@@ -275,11 +282,11 @@ export function ExercisePickerModal({
 
         {/* Подвал: создание своего упражнения */}
         {onCreateCustomExercise && (
-          <div className="shrink-0 border-t border-[#24242A] bg-[#111114] px-4 py-3 safe-bottom">
+          <div className="safe-bottom shrink-0 border-t border-[#26262E] bg-[#131317] px-4 py-3">
             <button
               type="button"
               onClick={handleCreateCustom}
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[#24242A] bg-[#16161A] px-4 text-sm font-medium text-[#F4F4F5] transition-colors hover:border-[#3F3F46]"
+              className="btn-tactile-secondary flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-medium text-[#F4F4F5]"
             >
               <Plus className="h-4 w-4" strokeWidth={1.75} />
               Создать своё упражнение

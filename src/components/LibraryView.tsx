@@ -17,6 +17,7 @@ import { formatDateRu } from '../lib/format';
 import { CustomExerciseModal } from './CustomExerciseModal';
 import { ExerciseIllustration } from './ExerciseIllustration';
 import { TemplateEditorModal } from './TemplateEditorModal';
+import { TemplateMusclePreview } from './TemplateMusclePreview';
 
 export interface LibraryViewProps {
   allExercises: ExerciseDefinition[];
@@ -67,6 +68,30 @@ function formatSyncTimestamp(iso: string | null): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return `${formatDateRu(iso)}, ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+function collectTemplateMuscles(
+  template: WorkoutTemplate,
+  exerciseMap: Map<string, ExerciseDefinition>,
+): { primaryMuscles: MuscleGroup[]; secondaryMuscles: MuscleGroup[] } {
+  const primarySet = new Set<MuscleGroup>();
+  const secondarySet = new Set<MuscleGroup>();
+
+  for (const item of template.items) {
+    const def = exerciseMap.get(item.exerciseId);
+    if (!def) continue;
+    for (const m of def.primaryMuscles) primarySet.add(m);
+    for (const m of def.secondaryMuscles) secondarySet.add(m);
+  }
+
+  for (const m of primarySet) {
+    secondarySet.delete(m);
+  }
+
+  return {
+    primaryMuscles: Array.from(primarySet),
+    secondaryMuscles: Array.from(secondarySet),
+  };
 }
 
 export function LibraryView({
@@ -174,53 +199,56 @@ export function LibraryView({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#111114] border border-[#24242A]">
-        {([{ id: 'exercises', label: 'Упражнения' }, { id: 'templates', label: 'Шаблоны' }, { id: 'settings', label: 'Настройки' }] as const).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            aria-pressed={activeTab === tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`min-h-[44px] px-1 rounded-xl text-xs sm:text-sm font-medium transition-colors ${
-              activeTab === tab.id ? 'bg-[#DC2626] text-[#F4F4F5]' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#111115] border border-[#26262E]">
+        {([{ id: 'exercises', label: 'Упражнения' }, { id: 'templates', label: 'Шаблоны' }, { id: 'settings', label: 'Настройки' }] as const).map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setActiveTab(tab.id)}
+              className={`min-h-[44px] px-1 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
+                active ? 'btn-tactile-primary' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
       {activeTab === 'exercises' && (
         <div className="space-y-3">
-          <div className="flex flex-col sm:flex-row gap-2">
+          <div className="flex items-center gap-2">
             <div className="relative flex-1 min-w-0">
-              <Search size={16} strokeWidth={1.75} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#71717A] pointer-events-none" aria-hidden="true" />
+              <Search size={16} strokeWidth={1.75} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#A1A1AA] pointer-events-none" aria-hidden="true" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Поиск по базе"
                 aria-label="Поиск по упражнениям"
-                className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-[#16161A] border border-[#24242A] text-base text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none focus:border-[#DC2626]"
+                className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-[#131317] border border-[#26262E] text-base text-[#F4F4F5] placeholder:text-[#A1A1AA] focus:outline-none focus:border-[#EF4444]"
               />
             </div>
             <button
               type="button"
               onClick={() => { setEditingExercise(null); setCustomModalOpen(true); }}
-              className="min-h-[44px] px-3.5 rounded-xl bg-[#DC2626] hover:bg-[#EF4444] text-xs font-semibold text-[#F4F4F5] flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap transition-colors"
+              className="btn-tactile-primary min-h-[44px] px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap"
             >
-              <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
-              <span>Своё упражнение</span>
+              <Plus size={16} strokeWidth={2} aria-hidden="true" />
+              <span>Своё</span>
             </button>
           </div>
 
-          <div className="flex gap-1.5 overflow-x-auto pb-1">
+          <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
             <button
               type="button"
               aria-pressed={muscleFilter === 'all'}
               onClick={() => setMuscleFilter('all')}
-              className={`min-h-[44px] px-3 rounded-xl border text-xs font-medium shrink-0 transition-colors ${
-                muscleFilter === 'all' ? 'bg-[#DC2626] border-[#DC2626] text-[#F4F4F5]' : 'bg-[#16161A] border-[#24242A] text-[#A1A1AA] hover:text-[#F4F4F5]'
+              className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold shrink-0 whitespace-nowrap ${
+                muscleFilter === 'all' ? 'btn-tactile-primary' : 'btn-tactile-secondary text-[#A1A1AA]'
               }`}
             >
               Все
@@ -231,8 +259,8 @@ export function LibraryView({
                 type="button"
                 aria-pressed={muscleFilter === muscle}
                 onClick={() => setMuscleFilter(muscle)}
-                className={`min-h-[44px] px-3 rounded-xl border text-xs font-medium shrink-0 transition-colors ${
-                  muscleFilter === muscle ? 'bg-[#DC2626] border-[#DC2626] text-[#F4F4F5]' : 'bg-[#16161A] border-[#24242A] text-[#A1A1AA] hover:text-[#F4F4F5]'
+                className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold shrink-0 whitespace-nowrap ${
+                  muscleFilter === muscle ? 'btn-tactile-primary' : 'btn-tactile-secondary text-[#A1A1AA]'
                 }`}
               >
                 {MUSCLE_LABELS_RU[muscle]}
@@ -240,57 +268,92 @@ export function LibraryView({
             ))}
           </div>
 
-          <div className="text-xs text-[#71717A] tabular-nums px-1">Найдено: {filteredExercises.length}</div>
+          <div className="text-xs text-[#A1A1AA] tabular-nums px-1">Найдено: {filteredExercises.length}</div>
 
           {filteredExercises.length === 0 ? (
-            <div className="bg-[#16161A] border border-[#24242A] rounded-2xl p-6 text-center text-sm text-[#71717A]">
-              Упражнения не найдены. Попробуйте изменить запрос или фильтр.
+            <div className="card-elevated rounded-2xl p-6 text-center text-sm text-[#A1A1AA]">
+              Упражнения не найдены. Попробуй изменить запрос или фильтр.
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {filteredExercises.map((ex) => {
                 const isCustom = Boolean(ex.isCustom);
                 const isConfirmDelete = confirmDeleteExId === ex.id;
                 const customObj = isCustom ? customExerciseMap.get(ex.id) : null;
                 return (
-                  <div key={ex.id} className="bg-[#16161A] border border-[#24242A] rounded-2xl p-3 space-y-2.5">
+                  <div key={ex.id} className="card-elevated rounded-2xl p-3 space-y-2.5">
                     <div className="flex items-start gap-3">
-                      <ExerciseIllustration pose={ex.pose} primaryMuscles={ex.primaryMuscles} secondaryMuscles={ex.secondaryMuscles} size="sm" />
+                      <ExerciseIllustration
+                        pose={ex.pose}
+                        exerciseId={ex.id}
+                        imageUrl={ex.imageUrl}
+                        primaryMuscles={ex.primaryMuscles}
+                        secondaryMuscles={ex.secondaryMuscles}
+                        size="lg"
+                      />
                       <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex items-center gap-2">
-                          <div className="text-sm font-medium text-[#F4F4F5] truncate">{ex.name}</div>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="text-sm font-semibold text-[#F4F4F5] line-clamp-2 leading-snug">{ex.name}</div>
                           {isCustom && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#7F1D1D]/40 border border-[#991B1B] text-[10px] font-medium text-[#F4F4F5] shrink-0">Своё</span>
+                            <span className="px-1.5 py-0.5 rounded bg-[#7F1D1D]/45 border border-[#991B1B] text-[10px] font-semibold text-[#F4F4F5] shrink-0">
+                              Своё
+                            </span>
                           )}
                         </div>
-                        <div className="text-xs text-[#A1A1AA]">
+                        <div className="text-xs text-[#D4D4D8] leading-snug">
                           {ex.primaryMuscles.map((m) => MUSCLE_LABELS_RU[m]).join(', ')}
                           {ex.secondaryMuscles.length > 0 && (
-                            <span className="text-[#71717A]"> · {ex.secondaryMuscles.map((m) => MUSCLE_LABELS_RU[m]).join(', ')}</span>
+                            <span className="text-[#A1A1AA]"> · {ex.secondaryMuscles.map((m) => MUSCLE_LABELS_RU[m]).join(', ')}</span>
                           )}
                         </div>
                         <div className="flex flex-wrap gap-1.5 pt-0.5">
-                          <span className="px-2 py-0.5 rounded-lg bg-[#0C0C0F] border border-[#24242A] text-[11px] text-[#A1A1AA]">{ex.equipmentLabel}</span>
-                          <span className="px-2 py-0.5 rounded-lg bg-[#0C0C0F] border border-[#24242A] text-[11px] text-[#A1A1AA]">{EXERCISE_INPUT_MODE_LABELS_RU[ex.inputMode]}</span>
+                          <span className="px-2 py-0.5 rounded-lg bg-[#1B1B21] border border-[#26262E] text-[11px] text-[#D4D4D8]">
+                            {ex.equipmentLabel}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-lg bg-[#1B1B21] border border-[#26262E] text-[11px] text-[#A1A1AA]">
+                            {EXERCISE_INPUT_MODE_LABELS_RU[ex.inputMode]}
+                          </span>
                         </div>
                       </div>
                       {isCustom && !isConfirmDelete && (
-                        <div className="flex items-center gap-0.5 shrink-0 -mr-1">
-                          <button type="button" aria-label="Изменить упражнение" onClick={() => { if (customObj) { setEditingExercise(customObj); setCustomModalOpen(true); } }} className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#1C1C22]">
+                        <div className="flex items-center gap-1 shrink-0 -mr-0.5">
+                          <button
+                            type="button"
+                            aria-label="Изменить упражнение"
+                            onClick={() => { if (customObj) { setEditingExercise(customObj); setCustomModalOpen(true); } }}
+                            className="btn-tactile-secondary min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#D4D4D8]"
+                          >
                             <Pencil size={16} strokeWidth={1.75} aria-hidden="true" />
                           </button>
-                          <button type="button" aria-label="Удалить упражнение" onClick={() => setConfirmDeleteExId(ex.id)} className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#A1A1AA] hover:text-[#EF4444] hover:bg-[#1C1C22]">
+                          <button
+                            type="button"
+                            aria-label="Удалить упражнение"
+                            onClick={() => setConfirmDeleteExId(ex.id)}
+                            className="btn-tactile-secondary min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#A1A1AA] hover:text-[#EF4444]"
+                          >
                             <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
                           </button>
                         </div>
                       )}
                     </div>
                     {isConfirmDelete && (
-                      <div className="bg-[#7F1D1D]/20 border border-[#991B1B] rounded-xl p-2.5 flex items-center justify-between gap-2">
-                        <span className="text-xs text-[#F4F4F5]">Удалить упражнение?</span>
+                      <div className="card-inset border-[#991B1B] bg-[#7F1D1D]/20 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-[#F4F4F5]">Удалить упражнение?</span>
                         <div className="flex gap-1.5">
-                          <button type="button" onClick={() => setConfirmDeleteExId(null)} className="min-h-[44px] px-3 rounded-lg bg-[#0C0C0F] border border-[#24242A] text-xs text-[#A1A1AA]">Отмена</button>
-                          <button type="button" onClick={() => { onDeleteCustomExercise(ex.id); setConfirmDeleteExId(null); }} className="min-h-[44px] px-3 rounded-lg bg-[#DC2626] text-xs font-semibold text-[#F4F4F5]">Удалить</button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteExId(null)}
+                            className="btn-tactile-secondary min-h-[44px] px-3 rounded-xl text-xs font-medium text-[#D4D4D8]"
+                          >
+                            Отмена
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { onDeleteCustomExercise(ex.id); setConfirmDeleteExId(null); }}
+                            className="btn-tactile-primary min-h-[44px] px-3 rounded-xl text-xs font-semibold"
+                          >
+                            Удалить
+                          </button>
                         </div>
                       </div>
                     )}
@@ -307,52 +370,90 @@ export function LibraryView({
           <button
             type="button"
             onClick={() => { setEditingTemplate(null); setTplModalOpen(true); }}
-            className="w-full min-h-[48px] rounded-xl bg-[#DC2626] hover:bg-[#EF4444] text-sm font-semibold text-[#F4F4F5] flex items-center justify-center gap-2 transition-colors"
+            className="btn-tactile-primary w-full min-h-[48px] rounded-xl text-sm font-semibold flex items-center justify-center gap-2"
           >
-            <Plus size={18} strokeWidth={1.75} aria-hidden="true" />
+            <Plus size={18} strokeWidth={2} aria-hidden="true" />
             Новый шаблон
           </button>
 
           {activeTemplates.length === 0 ? (
-            <div className="bg-[#16161A] border border-[#24242A] rounded-2xl p-6 text-center text-sm text-[#71717A]">
-              Шаблонов пока нет. Создайте свой первый сплит.
+            <div className="card-elevated rounded-2xl p-6 text-center text-sm text-[#A1A1AA]">
+              Шаблонов пока нет. Создай свой первый сплит.
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {activeTemplates.map((tpl) => {
                 const isConfirmDelete = confirmDeleteTplId === tpl.id;
                 const previewNames = tpl.items.slice(0, 4).map((i) => exerciseMap.get(i.exerciseId)?.name).filter(Boolean).join(', ');
                 const extraCount = Math.max(0, tpl.items.length - 4);
+                const { primaryMuscles, secondaryMuscles } = collectTemplateMuscles(tpl, exerciseMap);
                 return (
-                  <article key={tpl.id} className="bg-[#16161A] border border-[#24242A] rounded-2xl p-4 space-y-3">
-                    <div className="space-y-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="text-sm font-semibold text-[#F4F4F5]">{tpl.name}</h3>
-                        <span className="text-xs text-[#71717A] tabular-nums shrink-0">{tpl.items.length} упр.</span>
+                  <article key={tpl.id} className="card-elevated rounded-2xl p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="text-sm font-semibold text-[#F4F4F5] leading-snug">{tpl.name}</h3>
+                          <span className="px-2 py-0.5 rounded-lg bg-[#1B1B21] border border-[#26262E] text-[11px] text-[#D4D4D8] tabular-nums shrink-0">
+                            {tpl.items.length} упр.
+                          </span>
+                        </div>
+                        {tpl.description && <p className="text-xs text-[#A1A1AA] leading-snug">{tpl.description}</p>}
+                        {previewNames && (
+                          <p className="text-xs text-[#D4D4D8]/80 leading-relaxed pt-0.5 line-clamp-2">
+                            {previewNames}{extraCount > 0 ? ` и ещё ${extraCount}` : ''}
+                          </p>
+                        )}
                       </div>
-                      {tpl.description && <p className="text-xs text-[#A1A1AA]">{tpl.description}</p>}
-                      {previewNames && <p className="text-xs text-[#71717A] pt-0.5">{previewNames}{extraCount > 0 ? ` и ещё ${extraCount}` : ''}</p>}
+                      <TemplateMusclePreview
+                        primaryMuscles={primaryMuscles}
+                        secondaryMuscles={secondaryMuscles}
+                      />
                     </div>
                     {isConfirmDelete ? (
-                      <div className="bg-[#7F1D1D]/20 border border-[#991B1B] rounded-xl p-2.5 flex items-center justify-between gap-2">
-                        <span className="text-xs text-[#F4F4F5]">Удалить шаблон?</span>
+                      <div className="card-inset border-[#991B1B] bg-[#7F1D1D]/20 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-[#F4F4F5]">Удалить шаблон?</span>
                         <div className="flex gap-1.5">
-                          <button type="button" onClick={() => setConfirmDeleteTplId(null)} className="min-h-[44px] px-3 rounded-lg bg-[#0C0C0F] border border-[#24242A] text-xs text-[#A1A1AA]">Отмена</button>
-                          <button type="button" onClick={() => { onDeleteTemplate(tpl.id); setConfirmDeleteTplId(null); }} className="min-h-[44px] px-3 rounded-lg bg-[#DC2626] text-xs font-semibold text-[#F4F4F5]">Удалить</button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteTplId(null)}
+                            className="btn-tactile-secondary min-h-[44px] px-3 rounded-xl text-xs font-medium text-[#D4D4D8]"
+                          >
+                            Отмена
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { onDeleteTemplate(tpl.id); setConfirmDeleteTplId(null); }}
+                            className="btn-tactile-primary min-h-[44px] px-3 rounded-xl text-xs font-semibold"
+                          >
+                            Удалить
+                          </button>
                         </div>
                       </div>
                     ) : (
                       <div className="flex items-center gap-2">
-                        <button type="button" onClick={() => onStartFromTemplate(tpl)} className="flex-1 min-h-[44px] rounded-xl bg-[#DC2626] hover:bg-[#EF4444] text-xs font-semibold text-[#F4F4F5] flex items-center justify-center gap-1.5 transition-colors">
-                          <Play size={14} strokeWidth={1.75} aria-hidden="true" />
+                        <button
+                          type="button"
+                          onClick={() => onStartFromTemplate(tpl)}
+                          className="btn-tactile-primary flex-1 min-h-[44px] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5"
+                        >
+                          <Play size={14} strokeWidth={2} aria-hidden="true" />
                           Начать
                         </button>
-                        <button type="button" onClick={() => { setEditingTemplate(tpl); setTplModalOpen(true); }} className="min-h-[44px] px-3.5 rounded-xl bg-[#0C0C0F] border border-[#24242A] text-xs font-medium text-[#F4F4F5] hover:bg-[#1C1C22] flex items-center justify-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => { setEditingTemplate(tpl); setTplModalOpen(true); }}
+                          className="btn-tactile-secondary min-h-[44px] px-3.5 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5"
+                        >
                           <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
                           Изменить
                         </button>
                         {!tpl.isBuiltIn && (
-                          <button type="button" aria-label="Удалить шаблон" onClick={() => setConfirmDeleteTplId(tpl.id)} className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0C0C0F] border border-[#24242A] text-[#A1A1AA] hover:text-[#EF4444] flex items-center justify-center">
+                          <button
+                            type="button"
+                            aria-label="Удалить шаблон"
+                            onClick={() => setConfirmDeleteTplId(tpl.id)}
+                            className="btn-tactile-secondary min-w-[44px] min-h-[44px] rounded-xl text-[#A1A1AA] hover:text-[#EF4444] flex items-center justify-center"
+                          >
                             <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
                           </button>
                         )}
@@ -368,87 +469,161 @@ export function LibraryView({
 
       {activeTab === 'settings' && (
         <div className="space-y-4">
-          <section className="bg-[#16161A] border border-[#24242A] rounded-2xl p-4 space-y-3">
+          <section className="card-elevated rounded-2xl p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-[#F4F4F5]">Синхронизация</h3>
-              <span className={`px-2.5 py-1 rounded-lg border text-xs font-medium ${syncState.status === 'error' ? 'bg-[#7F1D1D]/25 border-[#991B1B] text-[#EF4444]' : syncState.status === 'synced' ? 'bg-[#0C0C0F] border-[#24242A] text-[#F4F4F5]' : 'bg-[#0C0C0F] border-[#24242A] text-[#A1A1AA]'}`}>
+              <span
+                className={`px-2.5 py-1 rounded-lg border text-xs font-medium ${
+                  syncState.status === 'error'
+                    ? 'bg-[#7F1D1D]/25 border-[#991B1B] text-[#EF4444]'
+                    : syncState.status === 'synced'
+                      ? 'bg-[#1B1B21] border-[#26262E] text-[#F4F4F5]'
+                      : 'bg-[#1B1B21] border-[#26262E] text-[#A1A1AA]'
+                }`}
+              >
                 {SYNC_STATUS_LABELS[syncState.status]}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-2.5 text-xs">
-              <div className="bg-[#0C0C0F] border border-[#24242A] rounded-xl p-2.5">
-                <div className="text-[#71717A]">В очереди</div>
+              <div className="card-inset rounded-xl p-2.5">
+                <div className="text-[#A1A1AA]">В очереди</div>
                 <div className="text-sm font-semibold text-[#F4F4F5] tabular-nums mt-0.5">{syncState.pendingCount}</div>
               </div>
-              <div className="bg-[#0C0C0F] border border-[#24242A] rounded-xl p-2.5">
-                <div className="text-[#71717A]">Последняя</div>
+              <div className="card-inset rounded-xl p-2.5">
+                <div className="text-[#A1A1AA]">Последняя</div>
                 <div className="text-xs font-medium text-[#F4F4F5] tabular-nums mt-1">{formatSyncTimestamp(syncState.lastSyncedAt)}</div>
               </div>
             </div>
-            {syncState.lastError && <div className="px-3 py-2 rounded-xl bg-[#7F1D1D]/20 border border-[#991B1B] text-xs text-[#F4F4F5]">{syncState.lastError}</div>}
-            <button type="button" onClick={onSyncNow} disabled={syncState.status === 'syncing'} className="w-full min-h-[44px] rounded-xl bg-[#0C0C0F] border border-[#24242A] hover:bg-[#1C1C22] disabled:opacity-50 text-xs font-medium text-[#F4F4F5] flex items-center justify-center gap-2 transition-colors">
+            {syncState.lastError && (
+              <div className="px-3 py-2 rounded-xl bg-[#7F1D1D]/20 border border-[#991B1B] text-xs text-[#F4F4F5]">
+                {syncState.lastError}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={onSyncNow}
+              disabled={syncState.status === 'syncing'}
+              className="btn-tactile-secondary w-full min-h-[44px] rounded-xl disabled:opacity-50 text-xs font-semibold flex items-center justify-center gap-2"
+            >
               <RefreshCw size={15} strokeWidth={1.75} className={syncState.status === 'syncing' ? 'animate-spin' : ''} aria-hidden="true" />
               Синхронизировать сейчас
             </button>
           </section>
 
-          <section className="bg-[#16161A] border border-[#24242A] rounded-2xl p-4">
+          <section className="card-elevated rounded-2xl p-4">
             <form onSubmit={handleSaveSettings} className="space-y-3">
               <h3 className="text-sm font-semibold text-[#F4F4F5]">Подключение к серверу</h3>
               <div className="space-y-1">
                 <label htmlFor="settings-api-url" className="block text-xs font-medium text-[#A1A1AA]">Адрес API</label>
-                <input id="settings-api-url" type="url" value={apiBaseUrlInput} onChange={(e) => setApiBaseUrlInput(e.target.value)} placeholder={resolvedApiBaseUrl || 'http://localhost:3010'} className="w-full min-h-[44px] px-3 rounded-xl bg-[#0C0C0F] border border-[#24242A] text-base text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none focus:border-[#DC2626]" />
-                <p className="text-[11px] text-[#71717A]">Пустое поле — автоматический выбор ({resolvedApiBaseUrl}).</p>
+                <input
+                  id="settings-api-url"
+                  type="url"
+                  value={apiBaseUrlInput}
+                  onChange={(e) => setApiBaseUrlInput(e.target.value)}
+                  placeholder={resolvedApiBaseUrl || 'http://localhost:3010'}
+                  className="card-inset w-full min-h-[44px] px-3 rounded-xl text-base text-[#F4F4F5] placeholder:text-[#A1A1AA] focus:outline-none focus:border-[#EF4444]"
+                />
+                <p className="text-[11px] text-[#A1A1AA]">Пустое поле — автоматический выбор ({resolvedApiBaseUrl}).</p>
               </div>
               <div className="space-y-1">
                 <label htmlFor="settings-api-key" className="block text-xs font-medium text-[#A1A1AA]">Ключ доступа (необязательно)</label>
-                <input id="settings-api-key" type="password" value={apiKeyInput} onChange={(e) => setApiKeyInput(e.target.value)} placeholder="Необязательный ключ TRECKER_API_KEY" autoComplete="off" className="w-full min-h-[44px] px-3 rounded-xl bg-[#0C0C0F] border border-[#24242A] text-base text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none focus:border-[#DC2626]" />
-                <p className="text-[11px] text-[#71717A]">По умолчанию сервер открыт без экрана входа и пароля. Ключ нужен, только если на сервере задана переменная окружения.</p>
+                <input
+                  id="settings-api-key"
+                  type="password"
+                  value={apiKeyInput}
+                  onChange={(e) => setApiKeyInput(e.target.value)}
+                  placeholder="Необязательный ключ TRECKER_API_KEY"
+                  autoComplete="off"
+                  className="card-inset w-full min-h-[44px] px-3 rounded-xl text-base text-[#F4F4F5] placeholder:text-[#A1A1AA] focus:outline-none focus:border-[#EF4444]"
+                />
+                <p className="text-[11px] text-[#A1A1AA]">
+                  По умолчанию сервер открыт без экрана входа и пароля. Ключ нужен, только если на сервере задана переменная окружения.
+                </p>
               </div>
-              {settingsSavedMsg && <div className="text-xs text-[#F4F4F5] bg-[#0C0C0F] border border-[#24242A] rounded-xl px-3 py-2">{settingsSavedMsg}</div>}
-              <button type="submit" className="w-full min-h-[44px] rounded-xl bg-[#DC2626] hover:bg-[#EF4444] text-xs font-semibold text-[#F4F4F5] transition-colors">Сохранить параметры</button>
+              {settingsSavedMsg && (
+                <div className="card-inset text-xs text-[#F4F4F5] rounded-xl px-3 py-2">{settingsSavedMsg}</div>
+              )}
+              <button type="submit" className="btn-tactile-primary w-full min-h-[44px] rounded-xl text-xs font-semibold">
+                Сохранить параметры
+              </button>
             </form>
           </section>
 
-          <section className="bg-[#16161A] border border-[#24242A] rounded-2xl p-4 space-y-3">
+          <section className="card-elevated rounded-2xl p-4 space-y-3">
             <h3 className="text-sm font-semibold text-[#F4F4F5]">Резервная копия JSON</h3>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={onExportBackup} className="min-h-[44px] px-3 rounded-xl bg-[#0C0C0F] border border-[#24242A] hover:bg-[#1C1C22] text-xs font-medium text-[#F4F4F5] flex items-center justify-center gap-1.5">
+              <button
+                type="button"
+                onClick={onExportBackup}
+                className="btn-tactile-secondary min-h-[44px] px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5"
+              >
                 <Download size={15} strokeWidth={1.75} aria-hidden="true" />
                 Экспорт JSON
               </button>
-              <button type="button" onClick={() => fileInputRef.current?.click()} className="min-h-[44px] px-3 rounded-xl bg-[#0C0C0F] border border-[#24242A] hover:bg-[#1C1C22] text-xs font-medium text-[#F4F4F5] flex items-center justify-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="btn-tactile-secondary min-h-[44px] px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5"
+              >
                 <Upload size={15} strokeWidth={1.75} aria-hidden="true" />
                 Импорт JSON
               </button>
             </div>
             <input ref={fileInputRef} type="file" accept="application/json,.json" onChange={handleFileChange} className="sr-only" aria-label="Выбрать файл резервной копии JSON" />
             {pendingImport && (
-              <div className="bg-[#0C0C0F] border border-[#24242A] rounded-xl p-3 space-y-2.5">
+              <div className="card-inset rounded-xl p-3 space-y-2.5">
                 <div className="text-xs font-medium text-[#F4F4F5]">Файл проверен. Как импортировать?</div>
                 <div className="text-[11px] text-[#A1A1AA] tabular-nums">
                   Тренировок: {pendingImport.workouts.length} · Своих упражнений: {pendingImport.customExercises.length} · Шаблонов: {pendingImport.templates.length} · Записей сна: {pendingImport.sleepEntries.length}
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <button type="button" onClick={() => handleApplyImport('merge')} className="min-h-[44px] rounded-xl bg-[#DC2626] hover:bg-[#EF4444] text-xs font-semibold text-[#F4F4F5]">Объединить</button>
-                  <button type="button" onClick={() => handleApplyImport('replace')} className="min-h-[44px] rounded-xl bg-[#7F1D1D] hover:bg-[#991B1B] text-xs font-semibold text-[#F4F4F5]">Заменить</button>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyImport('merge')}
+                    className="btn-tactile-primary min-h-[44px] rounded-xl text-xs font-semibold"
+                  >
+                    Объединить
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyImport('replace')}
+                    className="min-h-[44px] rounded-xl bg-[#7F1D1D] border-t border-t-[#EF4444]/20 border-b-[3px] border-b-[#450A0A] hover:bg-[#991B1B] active:translate-y-[2px] active:border-b text-xs font-semibold text-[#F4F4F5] transition-transform"
+                  >
+                    Заменить
+                  </button>
                 </div>
-                <button type="button" onClick={() => setPendingImport(null)} className="w-full min-h-[44px] rounded-xl bg-[#16161A] border border-[#24242A] text-xs text-[#A1A1AA]">Отмена</button>
+                <button
+                  type="button"
+                  onClick={() => setPendingImport(null)}
+                  className="btn-tactile-secondary w-full min-h-[44px] rounded-xl text-xs font-medium text-[#A1A1AA]"
+                >
+                  Отмена
+                </button>
               </div>
             )}
             {importFeedback && (
-              <div className={`px-3 py-2 rounded-xl border text-xs ${importFeedback.kind === 'error' ? 'bg-[#7F1D1D]/20 border-[#991B1B] text-[#F4F4F5]' : 'bg-[#0C0C0F] border-[#24242A] text-[#F4F4F5]'}`}>
+              <div
+                className={`px-3 py-2 rounded-xl border text-xs ${
+                  importFeedback.kind === 'error'
+                    ? 'bg-[#7F1D1D]/20 border-[#991B1B] text-[#F4F4F5]'
+                    : 'bg-[#1B1B21] border-[#26262E] text-[#F4F4F5]'
+                }`}
+              >
                 {importFeedback.text}
               </div>
             )}
           </section>
 
-          <section className="bg-[#16161A] border border-[#24242A] rounded-2xl p-4 flex items-center justify-between gap-3">
-            <div>
+          <section className="card-elevated rounded-2xl p-4 flex items-center justify-between gap-3">
+            <div className="min-w-0">
               <div className="text-sm font-semibold text-[#F4F4F5] tabular-nums">Трекер v{APP_VERSION}</div>
-              <div className="text-xs text-[#71717A]">Дневник силовых тренировок и восстановления</div>
+              <div className="text-xs text-[#A1A1AA]">Дневник силовых тренировок и восстановления</div>
             </div>
-            <button type="button" onClick={() => setChangelogOpen(true)} className="min-h-[44px] px-3.5 rounded-xl bg-[#0C0C0F] border border-[#24242A] hover:bg-[#1C1C22] text-xs font-medium text-[#F4F4F5] flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setChangelogOpen(true)}
+              className="btn-tactile-secondary min-h-[44px] px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+            >
               <Info size={15} strokeWidth={1.75} aria-hidden="true" />
               Что нового
             </button>
@@ -460,11 +635,28 @@ export function LibraryView({
       <TemplateEditorModal isOpen={tplModalOpen} editingTemplate={editingTemplate} allExercises={allExercises} onClose={() => setTplModalOpen(false)} onSave={onSaveTemplate} />
 
       {changelogOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#09090B]/85" role="dialog" aria-modal="true" aria-labelledby="changelog-sheet-title" onClick={() => setChangelogOpen(false)}>
-          <div className="w-full sm:max-w-lg max-h-[85vh] bg-[#111114] border-t sm:border border-[#24242A] rounded-t-2xl sm:rounded-2xl flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
-            <div className="px-4 py-3 border-b border-[#24242A] flex items-center justify-between gap-2 shrink-0">
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#09090B]/85"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="changelog-sheet-title"
+          onClick={() => setChangelogOpen(false)}
+        >
+          <div
+            className="sheet-panel w-full sm:max-w-lg max-h-[85vh] border-t sm:border border-[#26262E] rounded-t-3xl sm:rounded-2xl flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0" aria-hidden="true">
+              <div className="w-10 h-1 rounded-full bg-[#3F3F46]" />
+            </div>
+            <div className="px-4 py-3 border-b border-[#26262E] flex items-center justify-between gap-2 shrink-0">
               <h2 id="changelog-sheet-title" className="text-base font-semibold text-[#F4F4F5]">Что нового</h2>
-              <button type="button" onClick={() => setChangelogOpen(false)} aria-label="Закрыть" className="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center rounded-xl text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#1C1C22]">
+              <button
+                type="button"
+                onClick={() => setChangelogOpen(false)}
+                aria-label="Закрыть"
+                className="btn-tactile-secondary min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#D4D4D8]"
+              >
                 <X size={20} strokeWidth={1.75} aria-hidden="true" />
               </button>
             </div>
@@ -473,9 +665,9 @@ export function LibraryView({
                 <div key={entry.version} className="space-y-2">
                   <div className="flex items-baseline justify-between gap-2">
                     <div className="text-sm font-semibold text-[#F4F4F5] tabular-nums">Версия {entry.version}</div>
-                    <div className="text-xs text-[#71717A] tabular-nums">{formatDateRu(entry.date)}</div>
+                    <div className="text-xs text-[#A1A1AA] tabular-nums">{formatDateRu(entry.date)}</div>
                   </div>
-                  <div className="text-xs text-[#A1A1AA]">{entry.title}</div>
+                  <div className="text-xs text-[#D4D4D8]">{entry.title}</div>
                   <ul className="space-y-1.5 text-xs text-[#F4F4F5] list-disc pl-4">
                     {entry.items.map((item, idx) => <li key={idx} className="leading-relaxed">{item}</li>)}
                   </ul>

@@ -3,6 +3,7 @@ import {
   MUSCLE_LABELS_RU,
   MUSCLE_STATUS_COLORS,
   MUSCLE_STATUS_LABELS_RU,
+  type DailyWorkingSetsPoint,
   type ExerciseDefinition,
   type ExerciseInputMode,
   type ExercisePerformanceHint,
@@ -15,9 +16,11 @@ import {
   type SleepEntry,
   type SleepRecoverySummary,
   type SmartOverviewSummary,
+  type WeeklyOverviewMetrics,
   type WorkoutSession,
   type WorkoutSet,
 } from '../../shared/types';
+import { BUILT_IN_EXERCISES } from '../data/exercises';
 import {
   formatDurationMinRu,
   formatSetBriefRu,
@@ -582,6 +585,122 @@ export function computeSmartOverview(
   };
 }
 
+const WEEKDAY_SHORT_RU = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'] as const;
+
+function toLocalDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function getLocalMondayStart(date: Date): Date {
+  const dayOffset = (date.getDay() + 6) % 7;
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() - dayOffset);
+}
+
+export function getWeeklyOverviewMetrics(
+  workouts: WorkoutSession[],
+  now: Date = new Date(),
+  allExercises: ExerciseDefinition[] = BUILT_IN_EXERCISES,
+): WeeklyOverviewMetrics {
+  const exerciseMap = new Map<string, ExerciseDefinition>();
+  for (const ex of allExercises) {
+    exerciseMap.set(ex.id, ex);
+  }
+
+  const dailyWorkingSets: DailyWorkingSetsPoint[] = [];
+  const dailyTonnageRaw: number[] = [];
+  const bucketIndexByKey = new Map<string, number>();
+
+  for (let i = 0; i < 7; i += 1) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (6 - i));
+    const dateKey = toLocalDateKey(d);
+    bucketIndexByKey.set(dateKey, i);
+    dailyWorkingSets.push({
+      dateKey,
+      label: WEEKDAY_SHORT_RU[d.getDay()],
+      sets: 0,
+      isToday: i === 6,
+    });
+    dailyTonnageRaw.push(0);
+  }
+
+  let workoutsCount = 0;
+  let totalSets = 0;
+  let totalTonnageRaw = 0;
+  const activeWeekKeys = new Set<number>();
+
+  for (const workout of workouts) {
+    if (workout.deletedAt) continue;
+    const finishedMs = getWorkoutFinishedMs(workout);
+    if (finishedMs <= 0) continue;
+
+    let workoutSets = 0;
+    let workoutTonnage = 0;
+
+    for (const log of workout.exercises) {
+      const inputMode = exerciseMap.get(log.exerciseId)?.inputMode ?? 'weighted';
+      for (const set of log.sets) {
+        if (!isWorkingSet(set)) continue;
+        workoutSets += 1;
+        const loadWeight = getSetLoadWeight(set, inputMode);
+        if (loadWeight > 0) {
+          workoutTonnage += loadWeight * set.reps;
+        }
+      }
+    }
+
+    if (workoutSets === 0) continue;
+
+    const finishedDate = new Date(finishedMs);
+    const weekStart = getLocalMondayStart(finishedDate);
+    activeWeekKeys.add(weekStart.getTime());
+
+    const bucketIndex = bucketIndexByKey.get(toLocalDateKey(finishedDate));
+    if (bucketIndex !== undefined) {
+      workoutsCount += 1;
+      dailyWorkingSets[bucketIndex].sets += workoutSets;
+      dailyTonnageRaw[bucketIndex] += workoutTonnage;
+      totalSets += workoutSets;
+      totalTonnageRaw += workoutTonnage;
+    }
+  }
+
+  const currentWeekStart = getLocalMondayStart(now);
+  const previousWeekStart = new Date(
+    currentWeekStart.getFullYear(),
+    currentWeekStart.getMonth(),
+    currentWeekStart.getDate() - 7,
+  );
+
+  let streakWeeks = 0;
+  let cursorWeek: Date | null = activeWeekKeys.has(currentWeekStart.getTime())
+    ? currentWeekStart
+    : activeWeekKeys.has(previousWeekStart.getTime())
+      ? previousWeekStart
+      : null;
+
+  while (cursorWeek !== null && activeWeekKeys.has(cursorWeek.getTime())) {
+    streakWeeks += 1;
+    cursorWeek = new Date(
+      cursorWeek.getFullYear(),
+      cursorWeek.getMonth(),
+      cursorWeek.getDate() - 7,
+    );
+  }
+
+  return {
+    workoutsCount,
+    weeklyTarget: 4,
+    dailyWorkingSets,
+    dailyTonnage: dailyTonnageRaw.map((value) => Math.round(value)),
+    totalSets,
+    totalTonnageKg: Math.round(totalTonnageRaw),
+    streakWeeks,
+  };
+}
+
 export function getLastExercisePerformance(
   workouts: WorkoutSession[],
   exerciseId: string,
@@ -603,15 +722,15 @@ export function getLastExercisePerformance(
 
     let targetHint: string;
     if (inputMode === 'assisted') {
-      targetHint = 'Попробуйте уменьшить противовес или добавить 1 повтор.';
+      targetHint = 'Попробуй уменьшить противовес или добавить 1 повтор.';
     } else if (inputMode === 'bodyweight') {
-      targetHint = 'Старайтесь удержать чистую технику и добавить 1 повтор.';
+      targetHint = 'Старайся удержать чистую технику и добавить 1 повтор.';
     } else if (bestSet.rir >= 2) {
       targetHint = 'Запас есть — можно аккуратно прибавить вес или повтор.';
     } else if (bestSet.rir === 1) {
-      targetHint = 'Хорошая рабочая интенсивность — повторите вес или добавьте повтор.';
+      targetHint = 'Хорошая рабочая интенсивность — повтори вес или добавь повтор.';
     } else {
-      targetHint = 'В прошлый раз было в отказ — закрепите рабочий вес с запасом.';
+      targetHint = 'В прошлый раз было в отказ — закрепи рабочий вес с запасом.';
     }
 
     return {

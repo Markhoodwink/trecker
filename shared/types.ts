@@ -37,51 +37,155 @@ export const EXERCISE_INPUT_MODE_LABELS_RU: Record<ExerciseInputMode, string> = 
 };
 
 export const ALL_EXERCISE_POSES = [
+  // Legs (14)
+  'squat_back',
+  'squat_front',
+  'hack_squat',
+  'leg_press',
+  'bulgarian_split_squat',
+  'lunge_dumbbell',
+  'romanian_deadlift',
+  'deadlift',
+  'leg_extension',
+  'leg_curl_lying',
+  'leg_curl_seated',
+  'hip_thrust',
+  'calf_raise_standing',
+  'calf_raise_seated',
+  // Push (10)
+  'bench_barbell',
+  'bench_dumbbell',
+  'incline_bench',
+  'fly_cable',
+  'pushup',
+  'dip',
+  'ohp_barbell',
+  'ohp_dumbbell',
+  'lateral_raise',
+  'rear_delt_fly',
+  // Pull (6)
+  'pullup',
+  'pulldown_wide',
+  'row_barbell',
+  'row_dumbbell',
+  'row_cable',
+  'back_extension',
+  // Arms & Core (10)
+  'curl_barbell',
+  'curl_dumbbell',
+  'hammer_curl',
+  'tricep_pushdown',
+  'tricep_overhead',
+  'skullcrusher',
+  'wrist_curl',
+  'plank',
+  'crunch',
+  'hanging_leg_raise',
+] as const;
+
+export type CanonicalExercisePose = (typeof ALL_EXERCISE_POSES)[number];
+
+export const LEGACY_EXERCISE_POSES = [
   'bench_flat',
   'bench_incline',
-  'fly_cable',
-  'dip',
-  'pullup',
   'pulldown',
   'row_bent',
-  'row_cable',
-  'deadlift',
   'squat',
-  'leg_press',
-  'leg_extension',
   'leg_curl',
   'calf_raise',
   'ohp',
-  'lateral_raise',
   'curl',
   'tricep_push',
   'core',
-  'hip_thrust',
 ] as const;
 
-export type ExercisePose = (typeof ALL_EXERCISE_POSES)[number];
+export type LegacyExercisePose = (typeof LEGACY_EXERCISE_POSES)[number];
+
+export type ExercisePose = CanonicalExercisePose | LegacyExercisePose;
+
+export const LEGACY_POSE_FALLBACK_MAP: Record<LegacyExercisePose, CanonicalExercisePose> = {
+  bench_flat: 'bench_barbell',
+  bench_incline: 'incline_bench',
+  pulldown: 'pulldown_wide',
+  row_bent: 'row_barbell',
+  squat: 'squat_back',
+  leg_curl: 'leg_curl_lying',
+  calf_raise: 'calf_raise_standing',
+  ohp: 'ohp_barbell',
+  curl: 'curl_barbell',
+  tricep_push: 'tricep_pushdown',
+  core: 'crunch',
+};
+
+const CANONICAL_POSE_SET = new Set<string>(ALL_EXERCISE_POSES);
+
+export function normalizeExercisePose(pose: string): CanonicalExercisePose {
+  if (CANONICAL_POSE_SET.has(pose)) {
+    return pose as CanonicalExercisePose;
+  }
+  if (pose in LEGACY_POSE_FALLBACK_MAP) {
+    return LEGACY_POSE_FALLBACK_MAP[pose as LegacyExercisePose];
+  }
+  return 'bench_barbell';
+}
 
 export const EXERCISE_POSE_LABELS_RU: Record<ExercisePose, string> = {
+  // Canonical legs
+  squat_back: 'Приседания со штангой на спине',
+  squat_front: 'Фронтальные приседания',
+  hack_squat: 'Гакк-приседания',
+  leg_press: 'Жим ногами',
+  bulgarian_split_squat: 'Болгарские выпады',
+  lunge_dumbbell: 'Выпады с гантелями',
+  romanian_deadlift: 'Румынская тяга',
+  deadlift: 'Становая тяга',
+  leg_extension: 'Разгибание ног',
+  leg_curl_lying: 'Сгибание ног лёжа',
+  leg_curl_seated: 'Сгибание ног сидя',
+  hip_thrust: 'Ягодичный мост',
+  calf_raise_standing: 'Подъём на носки стоя',
+  calf_raise_seated: 'Подъём на носки сидя',
+  // Canonical push
+  bench_barbell: 'Жим штанги лёжа',
+  bench_dumbbell: 'Жим гантелей лёжа',
+  incline_bench: 'Жим на наклонной скамье',
+  fly_cable: 'Сведение рук',
+  pushup: 'Отжимания от пола',
+  dip: 'Отжимания на брусьях',
+  ohp_barbell: 'Жим штанги над головой',
+  ohp_dumbbell: 'Жим гантелей сидя',
+  lateral_raise: 'Махи в стороны',
+  rear_delt_fly: 'Разведение на заднюю дельту',
+  // Canonical pull
+  pullup: 'Подтягивания',
+  pulldown_wide: 'Тяга верхнего блока',
+  row_barbell: 'Тяга штанги в наклоне',
+  row_dumbbell: 'Тяга гантели одной рукой',
+  row_cable: 'Горизонтальная тяга сидя',
+  back_extension: 'Гиперэкстензия',
+  // Canonical arms & core
+  curl_barbell: 'Подъём штанги на бицепс',
+  curl_dumbbell: 'Сгибания с гантелями',
+  hammer_curl: 'Молотки с гантелями',
+  tricep_pushdown: 'Разгибание на трицепс в блоке',
+  tricep_overhead: 'Разгибание из-за головы',
+  skullcrusher: 'Французский жим лёжа',
+  wrist_curl: 'Сгибание запястий',
+  plank: 'Планка',
+  crunch: 'Скручивания на пресс',
+  hanging_leg_raise: 'Подъём ног в висе',
+  // Legacy aliases
   bench_flat: 'Жим лёжа',
   bench_incline: 'Жим на наклонной',
-  fly_cable: 'Сведение рук',
-  dip: 'Брусья',
-  pullup: 'Подтягивания',
   pulldown: 'Тяга сверху',
   row_bent: 'Тяга в наклоне',
-  row_cable: 'Тяга сидя',
-  deadlift: 'Становая / румынская',
   squat: 'Приседания',
-  leg_press: 'Жим ногами',
-  leg_extension: 'Разгибание ног',
   leg_curl: 'Сгибание ног',
   calf_raise: 'Подъём на носки',
   ohp: 'Жим над головой',
-  lateral_raise: 'Махи в стороны',
   curl: 'Сгибания на бицепс',
   tricep_push: 'Разгибания на трицепс',
   core: 'Пресс / корпус',
-  hip_thrust: 'Ягодичный мост',
 };
 
 export interface ExerciseDefinition {
@@ -93,6 +197,7 @@ export interface ExerciseDefinition {
   pose: ExercisePose;
   equipmentLabel: string;
   defaultWeightStep: number;
+  imageUrl?: string;
   isCustom?: boolean;
   updatedAt?: string;
   deletedAt?: string;
@@ -196,7 +301,7 @@ export const MUSCLE_STATUS_LABELS_RU: Record<MuscleReadinessStatus, string> = {
 
 export const MUSCLE_STATUS_COLORS: Record<MuscleReadinessStatus, string> = {
   overloaded: '#EF4444',
-  recovering: '#991B1B',
+  recovering: '#F59E0B',
   ready: '#D4D4D8',
   fresh: '#3F3F46',
 };
@@ -246,6 +351,23 @@ export interface SleepRecoverySummary {
   recoveryMultiplier: number;
   isSleepLow: boolean;
   noteRu: string;
+}
+
+export interface DailyWorkingSetsPoint {
+  dateKey: string;
+  label: string;
+  sets: number;
+  isToday: boolean;
+}
+
+export interface WeeklyOverviewMetrics {
+  workoutsCount: number;
+  weeklyTarget: number;
+  dailyWorkingSets: DailyWorkingSetsPoint[];
+  dailyTonnage: number[];
+  totalSets: number;
+  totalTonnageKg: number;
+  streakWeeks: number;
 }
 
 export interface SmartOverviewSummary {
