@@ -40,7 +40,7 @@ async function startTestServer(
     ...options,
     dbFilePath,
     distDir: path.join(tempDir, 'no-dist'),
-    version: options.version ?? '1.4.1',
+    version: options.version ?? '1.4.2',
   });
 
   const server: Server = await new Promise((resolve) => {
@@ -144,13 +144,13 @@ function makeSleep(id: string, date: string, durationMin: number, updatedAt: str
 
 describe('Trecker API server', () => {
   it('returns health check payload', async () => {
-    const srv = await startTestServer({ version: '1.4.1' });
+    const srv = await startTestServer({ version: '1.4.2' });
     const res = await fetch(`${srv.baseUrl}/api/health`);
     expect(res.status).toBe(200);
 
     const data = (await res.json()) as HealthResponse;
     expect(data.ok).toBe(true);
-    expect(data.version).toBe('1.4.1');
+    expect(data.version).toBe('1.4.2');
     expect(Number.isNaN(Date.parse(data.now))).toBe(false);
   });
 

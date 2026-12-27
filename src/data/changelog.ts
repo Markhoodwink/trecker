@@ -5,9 +5,18 @@ export interface ChangelogEntry {
   items: string[];
 }
 
-export const APP_VERSION = '1.4.1';
+export const APP_VERSION = '1.4.2';
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.4.2',
+    date: '2026-12-27',
+    title: 'Исправлена загрузка подписанного APK-файла в GitHub Releases',
+    items: [
+      'В шаге публикации релиза GitHub Actions теперь гарантированно выбирается сам APK-файл внутри dist-apk вместо папки',
+      'Service Worker обновлён до trecker-v1.4.2',
+    ],
+  },
   {
     version: '1.4.1',
     date: '2026-12-27',

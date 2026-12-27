@@ -313,14 +313,20 @@ jobs:
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          APK_FILE: dist-apk/${{ needs.build-android.outputs.apk_name }}
         run: |
           set -euo pipefail
+          APK_FILE="$(find dist-apk -maxdepth 2 -type f -name '*.apk' | head -n 1)"
+          if [ -z "$APK_FILE" ] || [ ! -f "$APK_FILE" ]; then
+            echo "::error::Не найден APK-файл в папке dist-apk"
+            ls -laR dist-apk || true
+            exit 1
+          fi
+          echo "Найден APK для публикации: ${APK_FILE}"
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-            gh release upload "${GITHUB_REF_NAME}" "${APK_FILE}" --clobber
+            gh release upload "${GITHUB_REF_NAME}" "$APK_FILE" --clobber
           else
             RELEASE_NOTES="Трекер ${GITHUB_REF_NAME}: релизная подписанная сборка Android APK. Цель периода на мышцы, изолированная синхронизация по коду профиля и нативная доработка интерфейса."
-            gh release create "${GITHUB_REF_NAME}" "${APK_FILE}" \
+            gh release create "${GITHUB_REF_NAME}" "$APK_FILE" \
               --title "Трекер ${GITHUB_REF_NAME}" \
               --notes "${RELEASE_NOTES}"
           fi
