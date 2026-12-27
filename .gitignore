@@ -1,0 +1,16 @@
+node_modules/
+dist/
+dist-server/
+data/runtime/
+.env
+.env.local
+.env.*.local
+tmp_*.json
+*.log
+coverage/
+.DS_Store
+Thumbs.db
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties

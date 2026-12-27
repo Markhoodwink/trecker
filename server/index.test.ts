@@ -1,0 +1,395 @@
+import { promises as fs } from 'node:fs';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import type {
+  CustomExercise,
+  HealthResponse,
+  SleepEntry,
+  SyncPushResponse,
+  TreckerDatabaseSnapshot,
+  WorkoutSession,
+  WorkoutTemplate,
+} from '../shared/types.js';
+import { createApp, type CreateAppOptions } from './index.js';
+
+interface TestServer {
+  baseUrl: string;
+  dbFilePath: string;
+  close: () => Promise<void>;
+}
+
+const activeServers: TestServer[] = [];
+
+async function startTestServer(
+  options: Omit<CreateAppOptions, 'dbFilePath'> = {},
+): Promise<TestServer> {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'trecker-api-'));
+  const dbFilePath = path.join(tempDir, 'trecker-db.json');
+  const { app } = createApp({
+    ...options,
+    dbFilePath,
+    distDir: path.join(tempDir, 'no-dist'),
+    version: options.version ?? '1.0.0',
+  });
+
+  const server: Server = await new Promise((resolve) => {
+    const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
+  });
+
+  const address = server.address() as AddressInfo;
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  const handle: TestServer = {
+    baseUrl,
+    dbFilePath,
+    close: async () => {
+      await new Promise<void>((resolve, reject) => {
+        server.close((err) => (err ? reject(err) : resolve()));
+      });
+      await fs.rm(tempDir, { recursive: true, force: true });
+    },
+  };
+
+  activeServers.push(handle);
+  return handle;
+}
+
+afterEach(async () => {
+  while (activeServers.length > 0) {
+    const item = activeServers.pop();
+    if (item) {
+      await item.close();
+    }
+  }
+});
+
+function makeWorkout(id: string, title: string, updatedAt: string): WorkoutSession {
+  return {
+    id,
+    title,
+    startedAt: '2026-04-01T10:00:00.000Z',
+    finishedAt: '2026-04-01T11:00:00.000Z',
+    updatedAt,
+    exercises: [
+      {
+        id: `${id}-ex-1`,
+        exerciseId: 'barbell_bench_press',
+        sets: [
+          {
+            id: `${id}-set-1`,
+            weightKg: 80,
+            reps: 8,
+            rir: 2,
+            isWarmup: false,
+            completed: true,
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function makeCustomExercise(id: string, name: string, updatedAt: string): CustomExercise {
+  return {
+    id,
+    name,
+    primaryMuscles: ['chest'],
+    secondaryMuscles: ['triceps'],
+    inputMode: 'weighted',
+    pose: 'bench_flat',
+    equipmentLabel: 'Гантели',
+    defaultWeightStep: 2,
+    isCustom: true,
+    updatedAt,
+  };
+}
+
+function makeTemplate(id: string, name: string, updatedAt: string): WorkoutTemplate {
+  return {
+    id,
+    name,
+    description: 'Базовый день',
+    items: [
+      {
+        exerciseId: 'barbell_bench_press',
+        targetSets: 3,
+        targetRepsHint: '6-8',
+        targetRir: 2,
+      },
+    ],
+    updatedAt,
+  };
+}
+
+function makeSleep(id: string, date: string, durationMin: number, updatedAt: string): SleepEntry {
+  return {
+    id,
+    date,
+    durationMin,
+    source: 'manual',
+    updatedAt,
+  };
+}
+
+describe('Trecker API server', () => {
+  it('returns health check payload', async () => {
+    const srv = await startTestServer({ version: '1.0.0' });
+    const res = await fetch(`${srv.baseUrl}/api/health`);
+    expect(res.status).toBe(200);
+
+    const data = (await res.json()) as HealthResponse;
+    expect(data.ok).toBe(true);
+    expect(data.version).toBe('1.0.0');
+    expect(Number.isNaN(Date.parse(data.now))).toBe(false);
+  });
+
+  it('returns empty snapshot from bootstrap initially', async () => {
+    const srv = await startTestServer();
+    const res = await fetch(`${srv.baseUrl}/api/sync/bootstrap`);
+    expect(res.status).toBe(200);
+
+    const snapshot = (await res.json()) as TreckerDatabaseSnapshot;
+    expect(snapshot.version).toBe(1);
+    expect(snapshot.workouts).toEqual([]);
+    expect(snapshot.customExercises).toEqual([]);
+    expect(snapshot.templates).toEqual([]);
+    expect(snapshot.sleepEntries).toEqual([]);
+  });
+
+  it('persists all collections, is idempotent on replay, and applies LWW including tombstones', async () => {
+    const srv = await startTestServer();
+
+    const initialPayload = {
+      workouts: [makeWorkout('w1', 'Грудь и трицепс', '2026-04-02T10:00:00.000Z')],
+      customExercises: [
+        makeCustomExercise('c1', 'Жим в тренажёре', '2026-04-02T10:00:00.000Z'),
+      ],
+      templates: [makeTemplate('t1', 'Верх А', '2026-04-02T10:00:00.000Z')],
+      sleepEntries: [makeSleep('s1', '2026-04-02', 450, '2026-04-02T10:00:00.000Z')],
+    };
+
+    const firstPush = await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(initialPayload),
+    });
+    expect(firstPush.status).toBe(200);
+    const firstData = (await firstPush.json()) as SyncPushResponse;
+    expect(firstData.ok).toBe(true);
+    expect(firstData.applied).toEqual({
+      workouts: 1,
+      customExercises: 1,
+      templates: 1,
+      sleepEntries: 1,
+    });
+
+    // Повторная отправка того же пакета — строго идемпотентна
+    const replayPush = await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(initialPayload),
+    });
+    expect(replayPush.status).toBe(200);
+    const replayData = (await replayPush.json()) as SyncPushResponse;
+    expect(replayData.applied).toEqual({
+      workouts: 0,
+      customExercises: 0,
+      templates: 0,
+      sleepEntries: 0,
+    });
+    expect(replayData.snapshot.workouts).toHaveLength(1);
+    expect(replayData.snapshot.customExercises).toHaveLength(1);
+    expect(replayData.snapshot.templates).toHaveLength(1);
+    expect(replayData.snapshot.sleepEntries).toHaveLength(1);
+
+    // Более старый updatedAt не перезаписывает более свежую запись
+    const stalePush = await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        workouts: [makeWorkout('w1', 'Устаревшее название', '2026-04-01T08:00:00.000Z')],
+      }),
+    });
+    const staleData = (await stalePush.json()) as SyncPushResponse;
+    expect(staleData.applied.workouts).toBe(0);
+    expect(staleData.snapshot.workouts[0]?.title).toBe('Грудь и трицепс');
+
+    // Более свежий updatedAt с tombstone (deletedAt) побеждает и сохраняется
+    const tombstoneAt = '2026-04-03T12:00:00.000Z';
+    const deletePush = await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        workouts: [
+          {
+            ...makeWorkout('w1', 'Грудь и трицепс', tombstoneAt),
+            deletedAt: tombstoneAt,
+          },
+        ],
+      }),
+    });
+    const deleteData = (await deletePush.json()) as SyncPushResponse;
+    expect(deleteData.applied.workouts).toBe(1);
+    expect(deleteData.snapshot.workouts[0]?.deletedAt).toBe(tombstoneAt);
+  });
+
+  it('serializes concurrent sync pushes without losing data', async () => {
+    const srv = await startTestServer();
+    const total = 15;
+
+    const responses = await Promise.all(
+      Array.from({ length: total }, (_, idx) =>
+        fetch(`${srv.baseUrl}/api/sync/push`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            workouts: [
+              makeWorkout(
+                `concurrent-${idx}`,
+                `Тренировка ${idx}`,
+                `2026-04-05T10:${String(idx).padStart(2, '0')}:00.000Z`,
+              ),
+            ],
+          }),
+        }),
+      ),
+    );
+
+    for (const res of responses) {
+      expect(res.status).toBe(200);
+    }
+
+    const bootstrapRes = await fetch(`${srv.baseUrl}/api/sync/bootstrap`);
+    const snapshot = (await bootstrapRes.json()) as TreckerDatabaseSnapshot;
+    expect(snapshot.workouts).toHaveLength(total);
+  });
+
+  it('rejects malformed JSON and invalid sync payloads with 400 and Russian errors', async () => {
+    const srv = await startTestServer();
+
+    const badJsonRes = await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{not-valid-json',
+    });
+    expect(badJsonRes.status).toBe(400);
+    const badJsonBody = (await badJsonRes.json()) as { ok: false; error: string };
+    expect(badJsonBody.ok).toBe(false);
+    expect(badJsonBody.error).toContain('JSON');
+
+    const badPayloadRes = await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        workouts: [{ title: 'Без id и updatedAt' }],
+      }),
+    });
+    expect(badPayloadRes.status).toBe(400);
+    const badPayloadBody = (await badPayloadRes.json()) as { ok: false; error: string };
+    expect(badPayloadBody.ok).toBe(false);
+    expect(/[А-Яа-яЁё]/.test(badPayloadBody.error)).toBe(true);
+  });
+
+  it('supports export and import in merge and replace modes', async () => {
+    const srv = await startTestServer();
+
+    await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        workouts: [makeWorkout('w-base', 'Базовая', '2026-04-01T10:00:00.000Z')],
+        sleepEntries: [makeSleep('s-base', '2026-04-01', 420, '2026-04-01T10:00:00.000Z')],
+      }),
+    });
+
+    const exportRes = await fetch(`${srv.baseUrl}/api/export`);
+    expect(exportRes.status).toBe(200);
+    expect(exportRes.headers.get('content-disposition')).toBe(
+      'attachment; filename="trecker-backup.json"',
+    );
+    const exported = (await exportRes.json()) as TreckerDatabaseSnapshot;
+    expect(exported.workouts).toHaveLength(1);
+
+    // Режим merge через прямой snapshot
+    const mergeSnapshot: TreckerDatabaseSnapshot = {
+      version: 1,
+      updatedAt: '2026-04-06T10:00:00.000Z',
+      workouts: [makeWorkout('w-new', 'Новая', '2026-04-06T10:00:00.000Z')],
+      customExercises: [],
+      templates: [],
+      sleepEntries: [],
+    };
+
+    const mergeRes = await fetch(`${srv.baseUrl}/api/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(mergeSnapshot),
+    });
+    expect(mergeRes.status).toBe(200);
+    const mergeData = (await mergeRes.json()) as {
+      ok: true;
+      snapshot: TreckerDatabaseSnapshot;
+    };
+    expect(mergeData.ok).toBe(true);
+    expect(mergeData.snapshot.workouts).toHaveLength(2);
+    expect(mergeData.snapshot.sleepEntries).toHaveLength(1);
+
+    // Режим replace
+    const replaceSnapshot: TreckerDatabaseSnapshot = {
+      version: 1,
+      updatedAt: '2026-04-07T10:00:00.000Z',
+      workouts: [makeWorkout('w-only', 'Единственная', '2026-04-07T10:00:00.000Z')],
+      customExercises: [],
+      templates: [],
+      sleepEntries: [],
+    };
+
+    const replaceRes = await fetch(`${srv.baseUrl}/api/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'replace', snapshot: replaceSnapshot }),
+    });
+    expect(replaceRes.status).toBe(200);
+    const replaceData = (await replaceRes.json()) as {
+      ok: true;
+      snapshot: TreckerDatabaseSnapshot;
+    };
+    expect(replaceData.snapshot.workouts).toHaveLength(1);
+    expect(replaceData.snapshot.workouts[0]?.id).toBe('w-only');
+    expect(replaceData.snapshot.sleepEntries).toHaveLength(0);
+  });
+
+  it('enforces optional TRECKER_API_KEY while keeping /api/health open', async () => {
+    const openSrv = await startTestServer({ apiKey: '' });
+    const openRes = await fetch(`${openSrv.baseUrl}/api/sync/bootstrap`);
+    expect(openRes.status).toBe(200);
+
+    const lockedSrv = await startTestServer({ apiKey: 'secret-trecker-key-42' });
+
+    const healthRes = await fetch(`${lockedSrv.baseUrl}/api/health`);
+    expect(healthRes.status).toBe(200);
+
+    const noKeyRes = await fetch(`${lockedSrv.baseUrl}/api/sync/bootstrap`);
+    expect(noKeyRes.status).toBe(401);
+    const noKeyBody = (await noKeyRes.json()) as { ok: false; error: string };
+    expect(noKeyBody.error).toBe('Неверный ключ доступа API');
+
+    const wrongKeyRes = await fetch(`${lockedSrv.baseUrl}/api/sync/bootstrap`, {
+      headers: { 'X-API-Key': 'wrong-key' },
+    });
+    expect(wrongKeyRes.status).toBe(401);
+
+    const xApiKeyRes = await fetch(`${lockedSrv.baseUrl}/api/sync/bootstrap`, {
+      headers: { 'X-API-Key': 'secret-trecker-key-42' },
+    });
+    expect(xApiKeyRes.status).toBe(200);
+
+    const bearerRes = await fetch(`${lockedSrv.baseUrl}/api/sync/bootstrap`, {
+      headers: { Authorization: 'Bearer secret-trecker-key-42' },
+    });
+    expect(bearerRes.status).toBe(200);
+  });
+});

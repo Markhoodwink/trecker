@@ -1,0 +1,90 @@
+name: CI & Deploy Trecker
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build PWA and API server
+        run: npm run build
+
+      - name: Deploy to VPS via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            set -euo pipefail
+            if [ -d /var/www/trecker/.git ]; then
+              git -C /var/www/trecker reset --hard HEAD
+            fi
+            if [ -x /usr/local/bin/update-trecker ]; then
+              /usr/local/bin/update-trecker
+            else
+              update-trecker
+            fi
+
+      - name: Verify VPS health endpoint
+        run: |
+          sleep 3
+          for i in 1 2 3 4 5; do
+            if curl -fsS https://trecker.mark-kun.ru/api/health | grep -q '"ok":true'; then
+              echo "Проверка /api/health пройдена"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Проверка /api/health не пройдена"
+          exit 1
+
+      - name: Notify deploy success via ntfy
+        if: success()
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          curl -fsS \
+            -H "Title: Trecker v${VERSION} обновлён" \
+            -H "Tags: white_check_mark" \
+            -d "Сборка и деплой Trecker v${VERSION} прошли успешно. Проверка https://trecker.mark-kun.ru/api/health зелёная." \
+            https://ntfy.sh/agent_work || true
+
+      - name: Notify deploy failure via ntfy
+        if: failure()
+        run: |
+          curl -fsS \
+            -H "Title: Ошибка CI/CD Trecker" \
+            -H "Priority: high" \
+            -H "Tags: warning" \
+            -d "Конвейер CI/CD для Trecker на ветке main завершился ошибкой. Проверьте логи GitHub Actions." \
+            https://ntfy.sh/agent_work || true
