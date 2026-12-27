@@ -201,4 +201,144 @@ describe('App shell', () => {
     });
     container.remove();
   });
+
+  it('в активной тренировке сворачивает и разворачивает упражнение без потери введённых значений', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    const workoutTab = Array.from(
+      container.querySelectorAll('nav[aria-label="Основная навигация"] button'),
+    ).find((btn) => btn.textContent?.trim() === 'Тренировка') as HTMLButtonElement;
+
+    await act(async () => {
+      workoutTab.click();
+    });
+
+    // Запускаем первый шаблон (Грудь и трицепс)
+    const startBtn = Array.from(container.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === 'Начать',
+    ) as HTMLButtonElement;
+    expect(startBtn).toBeDefined();
+
+    await act(async () => {
+      startBtn.click();
+    });
+
+    const firstArticle = container.querySelector('article') as HTMLElement;
+    expect(firstArticle).not.toBeNull();
+
+    // Увеличиваем вес и отмечаем первый подход выполненным
+    const increaseWeightBtn = firstArticle.querySelector(
+      'button[aria-label^="Увеличить вес"]',
+    ) as HTMLButtonElement;
+    expect(increaseWeightBtn).not.toBeNull();
+
+    await act(async () => {
+      increaseWeightBtn.click();
+    });
+
+    const weightInputBefore = firstArticle.querySelector(
+      'input[aria-label^="Вес"]',
+    ) as HTMLInputElement;
+    expect(weightInputBefore).not.toBeNull();
+    const enteredWeight = weightInputBefore.value;
+    expect(Number(enteredWeight)).toBeGreaterThan(0);
+
+    const completeSetBtn = firstArticle.querySelector(
+      'button[aria-label="Отметить подход выполненным"]',
+    ) as HTMLButtonElement;
+    expect(completeSetBtn).not.toBeNull();
+
+    await act(async () => {
+      completeSetBtn.click();
+    });
+
+    // Сворачиваем упражнение
+    const collapseBtn = firstArticle.querySelector(
+      'button[aria-label="Свернуть упражнение"]',
+    ) as HTMLButtonElement;
+    expect(collapseBtn).not.toBeNull();
+    expect(collapseBtn.getAttribute('aria-expanded')).toBe('true');
+
+    await act(async () => {
+      collapseBtn.click();
+    });
+
+    const collapsedArticle = container.querySelector('article') as HTMLElement;
+    expect(collapsedArticle.querySelector('input[aria-label^="Вес"]')).toBeNull();
+    expect(collapsedArticle.textContent).toContain('Выполнено 1/');
+    expect(collapsedArticle.textContent).toContain(`${enteredWeight} кг ×`);
+
+    const expandBtn = collapsedArticle.querySelector(
+      'button[aria-label="Развернуть упражнение"]',
+    ) as HTMLButtonElement;
+    expect(expandBtn).not.toBeNull();
+    expect(expandBtn.getAttribute('aria-expanded')).toBe('false');
+
+    // Разворачиваем обратно и проверяем, что введённый вес сохранился
+    await act(async () => {
+      expandBtn.click();
+    });
+
+    const expandedArticle = container.querySelector('article') as HTMLElement;
+    const weightInputAfter = expandedArticle.querySelector(
+      'input[aria-label^="Вес"]',
+    ) as HTMLInputElement;
+    expect(weightInputAfter).not.toBeNull();
+    expect(weightInputAfter.value).toBe(enteredWeight);
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('в «Базе» фильтр «Ноги» показывает упражнения на ноги, скрывает верх тела и сохраняет отдельные мышцы ног', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    const libraryTab = Array.from(
+      container.querySelectorAll('nav[aria-label="Основная навигация"] button'),
+    ).find((btn) => btn.textContent?.trim() === 'База') as HTMLButtonElement;
+
+    await act(async () => {
+      libraryTab.click();
+    });
+
+    const filterButtons = Array.from(
+      container.querySelectorAll('[aria-label="Фильтр по группам мышц"] button'),
+    ) as HTMLButtonElement[];
+    const filterLabels = filterButtons.map((btn) => btn.textContent?.trim());
+
+    expect(filterLabels).toContain('Ноги');
+    expect(filterLabels).toContain('Квадрицепс');
+    expect(filterLabels).toContain('Икры');
+
+    const legsBtn = filterButtons.find((btn) => btn.textContent?.trim() === 'Ноги') as HTMLButtonElement;
+    expect(legsBtn).toBeDefined();
+
+    await act(async () => {
+      legsBtn.click();
+    });
+
+    const text = container.textContent ?? '';
+    expect(text).toContain('Разгибание ног в тренажёре');
+    expect(text).toContain('Приседания со штангой на спине');
+    expect(text).not.toContain('Жим штанги лёжа');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
 });

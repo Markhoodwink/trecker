@@ -1,13 +1,10 @@
 import { useMemo, useState } from 'react';
 import {
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Dumbbell,
   Play,
   Plus,
   StickyNote,
-  Trash2,
   Trophy,
 } from 'lucide-react';
 import {
@@ -25,16 +22,14 @@ import {
   getExercisePersonalBests,
   getLastExercisePerformance,
   getWorkoutPersonalRecords,
-  isSetPersonalRecord,
   type ExercisePersonalBests,
   type WorkoutPersonalRecordItem,
 } from '../lib/analytics';
 import { formatDateRu, formatTonnageKg, generateId } from '../lib/format';
 import { ExerciseDetailModal } from './ExerciseDetailModal';
-import { ExerciseIllustration } from './ExerciseIllustration';
 import { ExercisePickerModal } from './ExercisePickerModal';
-import { SetRow } from './SetRow';
 import { TemplateMusclePreview } from './TemplateMusclePreview';
+import { WorkoutExerciseCard } from './WorkoutExerciseCard';
 
 export interface WorkoutViewProps {
   activeDraft: ActiveWorkoutDraft | null;
@@ -59,8 +54,6 @@ interface CompletedWorkoutSummary {
 
 const CARD = 'card-elevated rounded-2xl p-4';
 const CHIP = 'rounded-lg border border-[#26262E] bg-[#1B1B21] px-2.5 py-1 text-xs';
-const ICON_BTN =
-  'btn-tactile-secondary flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[#A1A1AA] hover:text-[#F4F4F5] disabled:opacity-35';
 const SECONDARY_BTN =
   'btn-tactile-secondary flex min-h-[44px] items-center justify-center rounded-xl px-4 text-sm font-medium text-[#F4F4F5]';
 const PRIMARY_BTN =
@@ -163,6 +156,7 @@ export function WorkoutView({
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [finishPromptOpen, setFinishPromptOpen] = useState(false);
   const [pendingDeleteExerciseId, setPendingDeleteExerciseId] = useState<string | null>(null);
+  const [collapsedByExerciseId, setCollapsedByExerciseId] = useState<Record<string, boolean>>({});
   const [detailExercise, setDetailExercise] = useState<ExerciseDefinition | null>(null);
   const [lastCompletedSummary, setLastCompletedSummary] =
     useState<CompletedWorkoutSummary | null>(null);
@@ -209,7 +203,15 @@ export function WorkoutView({
     setConfirmCancelOpen(false);
     setFinishPromptOpen(false);
     setPendingDeleteExerciseId(null);
+    setCollapsedByExerciseId({});
     setIsNotesOpen(false);
+  };
+
+  const handleToggleExerciseCollapse = (exerciseLogId: string) => {
+    setCollapsedByExerciseId((prev) => ({
+      ...prev,
+      [exerciseLogId]: !prev[exerciseLogId],
+    }));
   };
 
   const updateDraft = (updater: (prev: ActiveWorkoutDraft) => ActiveWorkoutDraft) => {
@@ -609,154 +611,30 @@ export function WorkoutView({
           {activeDraft.exercises.map((log, exIndex) => {
             const def = exerciseMap.get(log.exerciseId);
             const inputMode: ExerciseInputMode = def?.inputMode ?? 'weighted';
-            const weightStep = def?.defaultWeightStep ?? 2.5;
             const hint = getLastExercisePerformance(workouts, log.exerciseId, inputMode);
-            const awaitingDelete = pendingDeleteExerciseId === log.id;
 
             return (
-              <article key={log.id} className="card-elevated rounded-2xl p-3.5">
-                <div className="flex items-start gap-3">
-                  {def ? (
-                    <button
-                      type="button"
-                      onClick={() => setDetailExercise(def)}
-                      aria-label={`Техника упражнения: ${def.name}`}
-                      className="shrink-0 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EF4444]"
-                    >
-                      <ExerciseIllustration
-                        pose={def.pose}
-                        exerciseId={def.id}
-                        imageUrl={def.imageUrl}
-                        primaryMuscles={def.primaryMuscles}
-                        secondaryMuscles={def.secondaryMuscles}
-                        size="lg"
-                      />
-                    </button>
-                  ) : (
-                    <div className="flex h-[76px] w-[76px] shrink-0 items-center justify-center rounded-xl border border-[#26262F] bg-[#1B1B21] text-xs text-[#A1A1AA]">
-                      —
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    {def ? (
-                      <button
-                        type="button"
-                        onClick={() => setDetailExercise(def)}
-                        className="text-left focus:outline-none focus-visible:ring-1 focus-visible:ring-[#EF4444] rounded"
-                      >
-                        <h3 className="text-base font-semibold leading-snug text-[#F4F4F5] hover:text-[#EF4444] transition-colors">
-                          {def.name}
-                        </h3>
-                      </button>
-                    ) : (
-                      <h3 className="text-base font-semibold leading-snug text-[#F4F4F5]">
-                        Упражнение
-                      </h3>
-                    )}
-                    {def?.equipmentLabel && (
-                      <p className="mt-0.5 text-xs text-[#A1A1AA]">{def.equipmentLabel}</p>
-                    )}
-                    {hint.lastSessionLabel && (
-                      <p className="mt-1.5 inline-block rounded-lg border border-[#26262E] bg-[#1B1B21] px-2 py-0.5 text-xs font-medium tabular-nums text-[#D4D4D8]">
-                        {hint.lastSessionLabel}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="mt-3 flex items-center justify-between gap-2 border-b border-[#26262E] pb-2.5">
-                  <p className="min-w-0 flex-1 text-xs leading-snug text-[#A1A1AA]">
-                    {hint.targetHint}
-                  </p>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handleMoveExercise(exIndex, -1)}
-                      disabled={exIndex === 0}
-                      aria-label="Переместить упражнение выше"
-                      className={ICON_BTN}
-                    >
-                      <ChevronUp className="h-4 w-4" strokeWidth={1.75} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleMoveExercise(exIndex, 1)}
-                      disabled={exIndex === activeDraft.exercises.length - 1}
-                      aria-label="Переместить упражнение ниже"
-                      className={ICON_BTN}
-                    >
-                      <ChevronDown className="h-4 w-4" strokeWidth={1.75} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveExercise(log)}
-                      aria-label="Удалить упражнение"
-                      className={
-                        awaitingDelete
-                          ? 'btn-tactile-primary flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl'
-                          : ICON_BTN
-                      }
-                    >
-                      <Trash2 className="h-4 w-4" strokeWidth={1.75} />
-                    </button>
-                  </div>
-                </div>
-
-                {awaitingDelete && (
-                  <div className="card-inset mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border-[#EF4444]/60 p-3">
-                    <span className="text-xs text-[#F4F4F5]">
-                      Удалить упражнение вместе с отмеченными подходами?
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setPendingDeleteExerciseId(null)}
-                        className="btn-tactile-secondary min-h-[44px] rounded-xl px-3 text-xs font-medium text-[#D4D4D8]"
-                      >
-                        Отмена
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveExercise(log)}
-                        className="btn-tactile-primary min-h-[44px] rounded-xl px-3 text-xs font-semibold"
-                      >
-                        Удалить
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <div className="mt-2.5 space-y-2.5">
-                  {log.sets.map((set, setIndex) => {
-                    const priorBests = priorBestsByExercise.get(log.exerciseId);
-                    const prStatus =
-                      def && priorBests
-                        ? isSetPersonalRecord(set, def, priorBests)
-                        : undefined;
-                    return (
-                      <SetRow
-                        key={set.id}
-                        index={setIndex}
-                        set={set}
-                        inputMode={inputMode}
-                        weightStep={weightStep}
-                        prStatus={prStatus}
-                        onChange={(updated) => handleUpdateSet(log.id, set.id, updated)}
-                        onRemove={() => handleRemoveSet(log.id, set.id)}
-                      />
-                    );
-                  })}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => handleAddSet(log.id, log.exerciseId, inputMode)}
-                  className={`${SECONDARY_BTN} mt-3 w-full gap-1.5`}
-                >
-                  <Plus className="h-4 w-4" strokeWidth={1.75} />
-                  Добавить подход
-                </button>
-              </article>
+              <WorkoutExerciseCard
+                key={log.id}
+                log={log}
+                definition={def}
+                hint={hint}
+                priorBests={priorBestsByExercise.get(log.exerciseId)}
+                isCollapsed={Boolean(collapsedByExerciseId[log.id])}
+                isFirst={exIndex === 0}
+                isLast={exIndex === activeDraft.exercises.length - 1}
+                awaitingDelete={pendingDeleteExerciseId === log.id}
+                onToggleCollapse={() => handleToggleExerciseCollapse(log.id)}
+                onOpenDetail={setDetailExercise}
+                onMoveUp={() => handleMoveExercise(exIndex, -1)}
+                onMoveDown={() => handleMoveExercise(exIndex, 1)}
+                onRequestRemove={() => handleRemoveExercise(log)}
+                onCancelRemove={() => setPendingDeleteExerciseId(null)}
+                onConfirmRemove={() => handleRemoveExercise(log)}
+                onUpdateSet={(setId, updated) => handleUpdateSet(log.id, setId, updated)}
+                onRemoveSet={(setId) => handleRemoveSet(log.id, setId)}
+                onAddSet={() => handleAddSet(log.id, log.exerciseId, inputMode)}
+              />
             );
           })}
         </div>

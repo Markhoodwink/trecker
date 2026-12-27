@@ -13,6 +13,7 @@ import {
 import { getTemplatesForMuscle } from '../lib/analytics';
 import { formatDurationMinRu, formatTonnageKg } from '../lib/format';
 import { BodyMap } from './BodyMap';
+import { HorizontalChipBar } from './HorizontalChipBar';
 import { MuscleDetailSheet } from './MuscleDetailSheet';
 import { MuscleStatusList } from './MuscleStatusList';
 import { SleepModal } from './SleepModal';
@@ -472,9 +473,9 @@ export function OverviewView({
         </button>
 
         {activeTemplates.length > 0 && (
-          <div
-            className="flex gap-2 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1"
-            aria-label="Быстрый старт по шаблону"
+          <HorizontalChipBar
+            contentClassName="gap-2"
+            ariaLabel="Быстрый старт по шаблону"
           >
             {activeTemplates.map((template) => (
               <button
@@ -486,7 +487,7 @@ export function OverviewView({
                 {template.name}
               </button>
             ))}
-          </div>
+          </HorizontalChipBar>
         )}
       </section>
 

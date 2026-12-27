@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, Plus, Search, X } from 'lucide-react';
 import {
-  ALL_MUSCLE_GROUPS,
   EXERCISE_INPUT_MODE_LABELS_RU,
   MUSCLE_LABELS_RU,
   type ExerciseDefinition,
-  type MuscleGroup,
 } from '../../shared/types';
+import {
+  MUSCLE_FILTER_OPTIONS,
+  isPrimaryMuscleFilterMatch,
+  matchesMuscleFilter,
+  type MuscleFilterValue,
+} from '../lib/muscleFilters';
 import { ExerciseIllustration } from './ExerciseIllustration';
+import { HorizontalChipBar } from './HorizontalChipBar';
 
 export interface ExercisePickerModalProps {
   isOpen: boolean;
@@ -17,8 +22,6 @@ export interface ExercisePickerModalProps {
   onCreateCustomExercise?: () => void;
 }
 
-type MuscleFilter = 'all' | MuscleGroup;
-
 export function ExercisePickerModal({
   isOpen,
   exercises,
@@ -27,7 +30,7 @@ export function ExercisePickerModal({
   onCreateCustomExercise,
 }: ExercisePickerModalProps) {
   const [query, setQuery] = useState('');
-  const [selectedMuscle, setSelectedMuscle] = useState<MuscleFilter>('all');
+  const [selectedMuscle, setSelectedMuscle] = useState<MuscleFilterValue>('all');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -53,11 +56,7 @@ export function ExercisePickerModal({
     const list = exercises.filter((ex) => {
       if (ex.deletedAt) return false;
 
-      if (selectedMuscle !== 'all') {
-        const matchesPrimary = ex.primaryMuscles.includes(selectedMuscle);
-        const matchesSecondary = ex.secondaryMuscles.includes(selectedMuscle);
-        if (!matchesPrimary && !matchesSecondary) return false;
-      }
+      if (!matchesMuscleFilter(ex, selectedMuscle)) return false;
 
       if (!trimmed) return true;
 
@@ -76,8 +75,8 @@ export function ExercisePickerModal({
 
     if (selectedMuscle !== 'all') {
       return [...list].sort((a, b) => {
-        const aPrimary = a.primaryMuscles.includes(selectedMuscle) ? 0 : 1;
-        const bPrimary = b.primaryMuscles.includes(selectedMuscle) ? 0 : 1;
+        const aPrimary = isPrimaryMuscleFilterMatch(a, selectedMuscle) ? 0 : 1;
+        const bPrimary = isPrimaryMuscleFilterMatch(b, selectedMuscle) ? 0 : 1;
         if (aPrimary !== bPrimary) return aPrimary - bPrimary;
         return a.name.localeCompare(b.name, 'ru');
       });
@@ -170,43 +169,31 @@ export function ExercisePickerModal({
         </div>
 
         {/* Фильтр по группам мышц */}
-        <div
-          className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto px-4 pb-3"
-          role="tablist"
-          aria-label="Фильтр по группам мышц"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={selectedMuscle === 'all'}
-            onClick={() => setSelectedMuscle('all')}
-            className={`h-8 shrink-0 whitespace-nowrap rounded-full border px-3.5 text-xs font-medium transition-colors ${
-              selectedMuscle === 'all'
-                ? 'border-[#EF4444]/60 bg-[#D94646] text-[#F4F4F5]'
-                : 'border-[#282832] bg-[#16161C] text-[#A1A1AA] hover:text-[#F4F4F5]'
-            }`}
+        <div className="shrink-0 px-4 pb-2">
+          <HorizontalChipBar
+            role="tablist"
+            ariaLabel="Фильтр по группам мышц"
           >
-            Все
-          </button>
-          {ALL_MUSCLE_GROUPS.map((muscle) => {
-            const active = selectedMuscle === muscle;
-            return (
-              <button
-                key={muscle}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setSelectedMuscle(muscle)}
-                className={`h-8 shrink-0 whitespace-nowrap rounded-full border px-3.5 text-xs font-medium transition-colors ${
-                  active
-                    ? 'border-[#EF4444]/60 bg-[#D94646] text-[#F4F4F5]'
-                    : 'border-[#282832] bg-[#16161C] text-[#A1A1AA] hover:text-[#F4F4F5]'
-                }`}
-              >
-                {MUSCLE_LABELS_RU[muscle]}
-              </button>
-            );
-          })}
+            {MUSCLE_FILTER_OPTIONS.map((option) => {
+              const active = selectedMuscle === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSelectedMuscle(option.value)}
+                  className={`h-8 shrink-0 whitespace-nowrap rounded-full border px-3.5 text-xs font-medium transition-colors ${
+                    active
+                      ? 'border-[#EF4444]/60 bg-[#D94646] text-[#F4F4F5]'
+                      : 'border-[#282832] bg-[#16161C] text-[#A1A1AA] hover:text-[#F4F4F5]'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </HorizontalChipBar>
         </div>
 
         {/* Список упражнений */}

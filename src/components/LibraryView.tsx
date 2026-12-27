@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Info, Pencil, Play, Plus, RefreshCw, Search, Trash2, Upload, X } from 'lucide-react';
 import {
-  ALL_MUSCLE_GROUPS,
   EXERCISE_INPUT_MODE_LABELS_RU,
   MUSCLE_LABELS_RU,
   type CustomExercise,
@@ -15,9 +14,15 @@ import {
 } from '../../shared/types';
 import { APP_VERSION, CHANGELOG } from '../data/changelog';
 import { formatDateRu } from '../lib/format';
+import {
+  MUSCLE_FILTER_OPTIONS,
+  matchesMuscleFilter,
+  type MuscleFilterValue,
+} from '../lib/muscleFilters';
 import { CustomExerciseModal } from './CustomExerciseModal';
 import { ExerciseDetailModal } from './ExerciseDetailModal';
 import { ExerciseIllustration } from './ExerciseIllustration';
+import { HorizontalChipBar } from './HorizontalChipBar';
 import { TemplateEditorModal } from './TemplateEditorModal';
 import { TemplateMusclePreview } from './TemplateMusclePreview';
 
@@ -117,7 +122,7 @@ export function LibraryView({
 }: LibraryViewProps) {
   const [activeTab, setActiveTab] = useState<LibraryTab>('exercises');
   const [searchQuery, setSearchQuery] = useState('');
-  const [muscleFilter, setMuscleFilter] = useState<MuscleGroup | 'all'>('all');
+  const [muscleFilter, setMuscleFilter] = useState<MuscleFilterValue>('all');
   const [customModalOpen, setCustomModalOpen] = useState(false);
   const [editingExercise, setEditingExercise] = useState<CustomExercise | null>(null);
   const [confirmDeleteExId, setConfirmDeleteExId] = useState<string | null>(null);
@@ -153,7 +158,7 @@ export function LibraryView({
     return allExercises
       .filter((ex) => {
         if (ex.deletedAt) return false;
-        if (muscleFilter !== 'all' && !ex.primaryMuscles.includes(muscleFilter) && !ex.secondaryMuscles.includes(muscleFilter)) return false;
+        if (!matchesMuscleFilter(ex, muscleFilter)) return false;
         if (!q) return true;
         return (
           ex.name.toLowerCase().includes(q) ||
@@ -249,35 +254,23 @@ export function LibraryView({
             </button>
           </div>
 
-          <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-            <button
-              type="button"
-              aria-pressed={muscleFilter === 'all'}
-              onClick={() => setMuscleFilter('all')}
-              className={`h-8 px-3.5 rounded-full text-xs font-medium shrink-0 whitespace-nowrap border transition-colors ${
-                muscleFilter === 'all'
-                  ? 'bg-[#D94646] text-[#F4F4F5] border-[#EF4444]/60'
-                  : 'bg-[#16161C] border-[#282832] text-[#A1A1AA] hover:text-[#F4F4F5]'
-              }`}
-            >
-              Все
-            </button>
-            {ALL_MUSCLE_GROUPS.map((muscle) => (
+          <HorizontalChipBar ariaLabel="Фильтр по группам мышц">
+            {MUSCLE_FILTER_OPTIONS.map((option) => (
               <button
-                key={muscle}
+                key={option.value}
                 type="button"
-                aria-pressed={muscleFilter === muscle}
-                onClick={() => setMuscleFilter(muscle)}
+                aria-pressed={muscleFilter === option.value}
+                onClick={() => setMuscleFilter(option.value)}
                 className={`h-8 px-3.5 rounded-full text-xs font-medium shrink-0 whitespace-nowrap border transition-colors ${
-                  muscleFilter === muscle
+                  muscleFilter === option.value
                     ? 'bg-[#D94646] text-[#F4F4F5] border-[#EF4444]/60'
                     : 'bg-[#16161C] border-[#282832] text-[#A1A1AA] hover:text-[#F4F4F5]'
                 }`}
               >
-                {MUSCLE_LABELS_RU[muscle]}
+                {option.label}
               </button>
             ))}
-          </div>
+          </HorizontalChipBar>
 
           <div className="text-xs text-[#A1A1AA] tabular-nums px-1">Найдено: {filteredExercises.length}</div>
 
