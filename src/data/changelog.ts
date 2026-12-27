@@ -5,9 +5,19 @@ export interface ChangelogEntry {
   items: string[];
 }
 
-export const APP_VERSION = '1.4.0';
+export const APP_VERSION = '1.4.1';
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.4.1',
+    date: '2026-12-27',
+    title: 'Исправлен дубликат ресурса ic_launcher_background и ускорена диагностика CI',
+    items: [
+      'Устранён конфликт дублирующегося цвета ic_launcher_background между colors.xml и ic_launcher_background.xml при сборке Android APK',
+      'Повторные попытки Gradle в GitHub Actions теперь выполняются только при временных сетевых ошибках (429, таймауты, 502/503/504), а детерминированные ошибки сборки падают сразу',
+      'Service Worker обновлён до trecker-v1.4.1',
+    ],
+  },
   {
     version: '1.4.0',
     date: '2026-12-27',

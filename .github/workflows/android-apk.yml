@@ -212,16 +212,23 @@ jobs:
             -Dorg.gradle.internal.http.connectionTimeout=60000
             -Dorg.gradle.internal.http.socketTimeout=60000
           )
+          TRANSIENT_PATTERN='429|Too Many Requests|Read timed out|Connection reset|Could not HEAD|Could not GET|ConnectException|UnknownHostException|502|503|504'
           DELAYS=(20 45)
           for attempt in 1 2 3; do
+            log_file="gradle-release-${attempt}.log"
             echo "=== Gradle assembleRelease: попытка ${attempt}/3 ==="
-            if ./gradlew "${GRADLE_ARGS[@]}" 2>&1 | tee "gradle-release-${attempt}.log"; then
+            if ./gradlew "${GRADLE_ARGS[@]}" 2>&1 | tee "${log_file}"; then
               rm -f gradle-release-*.log
               exit 0
             fi
+            if ! grep -Eq "${TRANSIENT_PATTERN}" "${log_file}"; then
+              echo "::error::Детерминированная ошибка сборки Gradle (без признаков временного сбоя сети) — повтор отменён."
+              rm -f gradle-release-*.log
+              exit 1
+            fi
             if [ "${attempt}" -lt 3 ]; then
               wait_sec="${DELAYS[$((attempt - 1))]}"
-              echo "Gradle завершился с ошибкой (попытка ${attempt}/3). Повтор через ${wait_sec} сек..."
+              echo "Обнаружена временная сетевая ошибка (попытка ${attempt}/3). Повтор через ${wait_sec} сек..."
               sleep "${wait_sec}"
             fi
           done
@@ -241,16 +248,23 @@ jobs:
             -Dorg.gradle.internal.http.connectionTimeout=60000
             -Dorg.gradle.internal.http.socketTimeout=60000
           )
+          TRANSIENT_PATTERN='429|Too Many Requests|Read timed out|Connection reset|Could not HEAD|Could not GET|ConnectException|UnknownHostException|502|503|504'
           DELAYS=(20 45)
           for attempt in 1 2 3; do
+            log_file="gradle-debug-${attempt}.log"
             echo "=== Gradle assembleDebug: попытка ${attempt}/3 ==="
-            if ./gradlew "${GRADLE_ARGS[@]}" 2>&1 | tee "gradle-debug-${attempt}.log"; then
+            if ./gradlew "${GRADLE_ARGS[@]}" 2>&1 | tee "${log_file}"; then
               rm -f gradle-debug-*.log
               exit 0
             fi
+            if ! grep -Eq "${TRANSIENT_PATTERN}" "${log_file}"; then
+              echo "::error::Детерминированная ошибка сборки Gradle (без признаков временного сбоя сети) — повтор отменён."
+              rm -f gradle-debug-*.log
+              exit 1
+            fi
             if [ "${attempt}" -lt 3 ]; then
               wait_sec="${DELAYS[$((attempt - 1))]}"
-              echo "Gradle завершился с ошибкой (попытка ${attempt}/3). Повтор через ${wait_sec} сек..."
+              echo "Обнаружена временная сетевая ошибка (попытка ${attempt}/3). Повтор через ${wait_sec} сек..."
               sleep "${wait_sec}"
             fi
           done

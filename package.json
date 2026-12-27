@@ -1,6 +1,6 @@
 {
   "name": "trecker",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "private": true,
   "type": "module",
   "description": "Трекер — мобильный дневник силовых тренировок с аналитикой восстановления (PWA + Express API + Capacitor Android)",

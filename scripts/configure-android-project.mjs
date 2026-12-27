@@ -13,7 +13,6 @@ function buildColorsXml() {
     <color name="colorPrimaryDark">${DARK_BG}</color>
     <color name="colorAccent">${ACCENT_RED}</color>
     <color name="treckerBackground">${DARK_BG}</color>
-    <color name="ic_launcher_background">${DARK_BG}</color>
 </resources>
 `;
 }
@@ -24,6 +23,28 @@ function buildLauncherBgXml() {
     <color name="ic_launcher_background">${DARK_BG}</color>
 </resources>
 `;
+}
+
+function removeColorResourceEntries(valuesDir, colorNames, keepFileName) {
+  if (!fs.existsSync(valuesDir)) return;
+  for (const entry of fs.readdirSync(valuesDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.xml')) continue;
+    if (entry.name === keepFileName) continue;
+    const filePath = path.join(valuesDir, entry.name);
+    const original = fs.readFileSync(filePath, 'utf-8');
+    let updated = original;
+    for (const colorName of colorNames) {
+      const escaped = colorName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const pattern = new RegExp(
+        `^[ \\t]*<color\\s+name="${escaped}"[^>]*>[\\s\\S]*?<\\/color>\\s*\\r?\\n?`,
+        'gm',
+      );
+      updated = updated.replace(pattern, '');
+    }
+    if (updated !== original) {
+      fs.writeFileSync(filePath, updated, 'utf-8');
+    }
+  }
 }
 
 function upsertStyleItem(styleBody, itemName, itemValue) {
@@ -119,12 +140,22 @@ export function configureAndroidProject(androidDir, repoRoot = process.cwd()) {
 
   fs.mkdirSync(valuesDir, { recursive: true });
 
-  // 1. colors.xml and ic_launcher_background.xml
+  // 1. colors.xml and ic_launcher_background.xml (без дубликатов color/*)
   fs.writeFileSync(path.join(valuesDir, 'colors.xml'), buildColorsXml(), 'utf-8');
   fs.writeFileSync(
     path.join(valuesDir, 'ic_launcher_background.xml'),
     buildLauncherBgXml(),
     'utf-8',
+  );
+  removeColorResourceEntries(
+    valuesDir,
+    ['ic_launcher_background'],
+    'ic_launcher_background.xml',
+  );
+  removeColorResourceEntries(
+    valuesDir,
+    ['colorPrimary', 'colorPrimaryDark', 'colorAccent', 'treckerBackground'],
+    'colors.xml',
   );
 
   // 2. styles.xml
