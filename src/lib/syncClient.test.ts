@@ -88,7 +88,7 @@ describe('syncClient', () => {
     const result = await syncWithServer({
       storage,
       fetchImpl: fetchImpl as unknown as typeof fetch,
-      settings: { apiBaseUrl: 'http://localhost:3002', apiKey: '' },
+      settings: { apiBaseUrl: 'http://localhost:3010', apiKey: '' },
     });
 
     expect(result.ok).toBe(false);
@@ -189,7 +189,7 @@ describe('syncClient', () => {
     const result = await syncWithServer({
       storage,
       fetchImpl: fetchImpl as unknown as typeof fetch,
-      settings: { apiBaseUrl: 'http://localhost:3002', apiKey: '' },
+      settings: { apiBaseUrl: 'http://localhost:3010', apiKey: '' },
     });
 
     expect(result.ok).toBe(true);

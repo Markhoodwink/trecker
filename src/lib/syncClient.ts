@@ -255,7 +255,7 @@ export function resolveDefaultApiBaseUrl(): string {
       return window.location.origin;
     }
   }
-  return 'http://localhost:3002';
+  return 'http://localhost:3010';
 }
 
 export function loadSyncSettings(storage?: StorageLike): SyncSettings {

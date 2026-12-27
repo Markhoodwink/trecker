@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
+import path from 'node:path';
 
-const isWin = process.platform === 'win32';
-const tscBin = isWin ? 'node_modules\\.bin\\tsc.cmd' : 'node_modules/.bin/tsc';
+const tscEntry = path.resolve('node_modules/typescript/bin/tsc');
 
 const checks = [
   { label: 'client + shared', args: ['--noEmit', '-p', 'tsconfig.json'] },
@@ -10,9 +10,8 @@ const checks = [
 
 for (const check of checks) {
   console.log(`[typecheck] Проверка ${check.label}...`);
-  const res = spawnSync(tscBin, check.args, {
+  const res = spawnSync(process.execPath, [tscEntry, ...check.args], {
     stdio: 'inherit',
-    shell: isWin,
   });
   if (res.status !== 0) {
     process.exit(res.status ?? 1);

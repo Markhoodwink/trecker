@@ -1,13 +1,12 @@
 import { spawnSync } from 'node:child_process';
+import path from 'node:path';
 import esbuild from 'esbuild';
 
-const isWin = process.platform === 'win32';
-const viteBin = isWin ? 'node_modules\\.bin\\vite.cmd' : 'node_modules/.bin/vite';
+const viteEntry = path.resolve('node_modules/vite/bin/vite.js');
 
 console.log('[build] Сборка клиентского PWA (Vite)...');
-const clientRes = spawnSync(viteBin, ['build'], {
+const clientRes = spawnSync(process.execPath, [viteEntry, 'build'], {
   stdio: 'inherit',
-  shell: isWin,
 });
 
 if (clientRes.status !== 0) {

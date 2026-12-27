@@ -397,7 +397,7 @@ export function LibraryView({
               <h3 className="text-sm font-semibold text-[#F4F4F5]">Подключение к серверу</h3>
               <div className="space-y-1">
                 <label htmlFor="settings-api-url" className="block text-xs font-medium text-[#A1A1AA]">Адрес API</label>
-                <input id="settings-api-url" type="url" value={apiBaseUrlInput} onChange={(e) => setApiBaseUrlInput(e.target.value)} placeholder={resolvedApiBaseUrl || 'http://localhost:3002'} className="w-full min-h-[44px] px-3 rounded-xl bg-[#0C0C0F] border border-[#24242A] text-base text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none focus:border-[#DC2626]" />
+                <input id="settings-api-url" type="url" value={apiBaseUrlInput} onChange={(e) => setApiBaseUrlInput(e.target.value)} placeholder={resolvedApiBaseUrl || 'http://localhost:3010'} className="w-full min-h-[44px] px-3 rounded-xl bg-[#0C0C0F] border border-[#24242A] text-base text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none focus:border-[#DC2626]" />
                 <p className="text-[11px] text-[#71717A]">Пустое поле — автоматический выбор ({resolvedApiBaseUrl}).</p>
               </div>
               <div className="space-y-1">

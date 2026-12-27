@@ -5,9 +5,19 @@ export interface ChangelogEntry {
   items: string[];
 }
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.0.1';
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.0.1',
+    date: '2026-12-27',
+    title: 'Порт 3010 и подписанная релизная сборка Android APK',
+    items: [
+      'Стандартный локальный порт сервера перенесён с 3002 на 3010 с сохранением переопределения через PORT',
+      'Добавлена автоматическая сборка подписанного release APK и публикация GitHub Release по тегам v*',
+      'Обновлён кэш офлайн-режима (Service Worker) до v1.0.1 и устранены предупреждения Node DEP0190 в скриптах сборки',
+    ],
+  },
   {
     version: '1.0.0',
     date: '2026-12-27',

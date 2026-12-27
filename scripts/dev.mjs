@@ -1,17 +1,15 @@
 import { spawn } from 'node:child_process';
+import path from 'node:path';
 
-const isWin = process.platform === 'win32';
-const tsxBin = isWin ? 'node_modules\\.bin\\tsx.cmd' : 'node_modules/.bin/tsx';
-const viteBin = isWin ? 'node_modules\\.bin\\vite.cmd' : 'node_modules/.bin/vite';
+const tsxEntry = path.resolve('node_modules/tsx/dist/cli.mjs');
+const viteEntry = path.resolve('node_modules/vite/bin/vite.js');
 
-const serverProc = spawn(tsxBin, ['watch', 'server/index.ts'], {
+const serverProc = spawn(process.execPath, [tsxEntry, 'watch', 'server/index.ts'], {
   stdio: 'inherit',
-  shell: isWin,
 });
 
-const clientProc = spawn(viteBin, [], {
+const clientProc = spawn(process.execPath, [viteEntry], {
   stdio: 'inherit',
-  shell: isWin,
 });
 
 const shutdown = () => {

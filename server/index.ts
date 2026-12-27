@@ -51,7 +51,7 @@ function readPackageVersion(): string {
   } catch {
     // Используем значение по умолчанию
   }
-  return '1.0.0';
+  return '1.0.1';
 }
 
 function safeEquals(left: string, right: string): boolean {
@@ -297,7 +297,7 @@ function isExecutedDirectly(): boolean {
 }
 
 if (isExecutedDirectly()) {
-  const port = Number(process.env.PORT) || 3002;
+  const port = Number(process.env.PORT) || 3010;
   const { app } = createApp();
   app.listen(port, () => {
     console.log(`[trecker-api] Сервер запущен на http://localhost:${port}`);
