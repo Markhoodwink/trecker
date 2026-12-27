@@ -51,7 +51,7 @@ function readPackageVersion(): string {
   } catch {
     // Используем значение по умолчанию
   }
-  return '1.0.1';
+  return '1.0.2';
 }
 
 function safeEquals(left: string, right: string): boolean {
@@ -281,22 +281,48 @@ export function createApp(options: CreateAppOptions = {}): CreateAppResult {
   return { app, repo };
 }
 
-function isExecutedDirectly(): boolean {
-  if (process.env.VITEST === 'true') {
-    return false;
-  }
-  const entry = process.argv[1];
-  if (!entry) {
-    return false;
-  }
+export interface ShouldStartServerOptions {
+  env?: NodeJS.ProcessEnv;
+  argv?: string[];
+  moduleUrl?: string;
+}
+
+function filePathMatchesModuleUrl(candidatePath: string, moduleUrl: string): boolean {
   try {
-    return pathToFileURL(path.resolve(entry)).href === import.meta.url;
+    const resolvedPath = path.resolve(candidatePath);
+    if (pathToFileURL(resolvedPath).href === moduleUrl) {
+      return true;
+    }
+    const realPath = fs.realpathSync(resolvedPath);
+    return pathToFileURL(realPath).href === moduleUrl;
   } catch {
     return false;
   }
 }
 
-if (isExecutedDirectly()) {
+export function shouldStartServer(options: ShouldStartServerOptions = {}): boolean {
+  const env = options.env ?? process.env;
+  if (env.VITEST === 'true' || env.NODE_ENV === 'test') {
+    return false;
+  }
+
+  const argv = options.argv ?? process.argv;
+  const moduleUrl = options.moduleUrl ?? import.meta.url;
+
+  const entry = argv[1];
+  if (entry && filePathMatchesModuleUrl(entry, moduleUrl)) {
+    return true;
+  }
+
+  const pmExecPath = env.pm_exec_path?.trim();
+  if (pmExecPath && filePathMatchesModuleUrl(pmExecPath, moduleUrl)) {
+    return true;
+  }
+
+  return false;
+}
+
+if (shouldStartServer()) {
   const port = Number(process.env.PORT) || 3010;
   const { app } = createApp();
   app.listen(port, () => {

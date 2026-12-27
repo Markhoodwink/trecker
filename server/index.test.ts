@@ -3,6 +3,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import type {
   CustomExercise,
@@ -13,7 +14,11 @@ import type {
   WorkoutSession,
   WorkoutTemplate,
 } from '../shared/types.js';
-import { createApp, type CreateAppOptions } from './index.js';
+import {
+  createApp,
+  shouldStartServer,
+  type CreateAppOptions,
+} from './index.js';
 
 interface TestServer {
   baseUrl: string;
@@ -32,7 +37,7 @@ async function startTestServer(
     ...options,
     dbFilePath,
     distDir: path.join(tempDir, 'no-dist'),
-    version: options.version ?? '1.0.1',
+    version: options.version ?? '1.0.2',
   });
 
   const server: Server = await new Promise((resolve) => {
@@ -136,13 +141,13 @@ function makeSleep(id: string, date: string, durationMin: number, updatedAt: str
 
 describe('Trecker API server', () => {
   it('returns health check payload', async () => {
-    const srv = await startTestServer({ version: '1.0.1' });
+    const srv = await startTestServer({ version: '1.0.2' });
     const res = await fetch(`${srv.baseUrl}/api/health`);
     expect(res.status).toBe(200);
 
     const data = (await res.json()) as HealthResponse;
     expect(data.ok).toBe(true);
-    expect(data.version).toBe('1.0.1');
+    expect(data.version).toBe('1.0.2');
     expect(Number.isNaN(Date.parse(data.now))).toBe(false);
   });
 
@@ -391,5 +396,61 @@ describe('Trecker API server', () => {
       headers: { Authorization: 'Bearer secret-trecker-key-42' },
     });
     expect(bearerRes.status).toBe(200);
+  });
+});
+
+describe('shouldStartServer', () => {
+  const serverEntryPath = path.resolve('dist-server/index.js');
+  const serverModuleUrl = pathToFileURL(serverEntryPath).href;
+
+  it('возвращает true при прямом запуске через node dist-server/index.js', () => {
+    expect(
+      shouldStartServer({
+        env: {},
+        argv: [process.execPath, serverEntryPath],
+        moduleUrl: serverModuleUrl,
+      }),
+    ).toBe(true);
+  });
+
+  it('возвращает true в PM2 fork mode через pm_exec_path', () => {
+    expect(
+      shouldStartServer({
+        env: { pm_exec_path: serverEntryPath },
+        argv: [
+          process.execPath,
+          '/usr/lib/node_modules/pm2/lib/ProcessContainerFork.js',
+        ],
+        moduleUrl: serverModuleUrl,
+      }),
+    ).toBe(true);
+  });
+
+  it('возвращает false при импорте из другого скрипта', () => {
+    expect(
+      shouldStartServer({
+        env: { pm_exec_path: path.resolve('other-app/index.js') },
+        argv: [process.execPath, path.resolve('other-script.js')],
+        moduleUrl: serverModuleUrl,
+      }),
+    ).toBe(false);
+  });
+
+  it('возвращает false при VITEST=true или NODE_ENV=test даже если pm_exec_path совпадает', () => {
+    expect(
+      shouldStartServer({
+        env: { VITEST: 'true', pm_exec_path: serverEntryPath },
+        argv: [process.execPath, serverEntryPath],
+        moduleUrl: serverModuleUrl,
+      }),
+    ).toBe(false);
+
+    expect(
+      shouldStartServer({
+        env: { NODE_ENV: 'test', pm_exec_path: serverEntryPath },
+        argv: [process.execPath, serverEntryPath],
+        moduleUrl: serverModuleUrl,
+      }),
+    ).toBe(false);
   });
 });

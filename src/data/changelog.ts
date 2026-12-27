@@ -5,9 +5,19 @@ export interface ChangelogEntry {
   items: string[];
 }
 
-export const APP_VERSION = '1.0.1';
+export const APP_VERSION = '1.0.2';
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.0.2',
+    date: '2026-12-27',
+    title: 'Исправлен запуск сервера под PM2',
+    items: [
+      'Сервер Express теперь корректно запускается на порту 3010 в режиме PM2 fork (через проверку pm_exec_path)',
+      'Добавлены модульные тесты проверки запуска для прямого вызова, PM2, импорта и тестового окружения',
+      'Кэш офлайн-режима (Service Worker) обновлён до v1.0.2',
+    ],
+  },
   {
     version: '1.0.1',
     date: '2026-12-27',
