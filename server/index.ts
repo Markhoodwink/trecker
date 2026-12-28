@@ -60,7 +60,7 @@ function readPackageVersion(): string {
   } catch {
     // Используем значение по умолчанию
   }
-  return '1.5.1';
+  return '1.5.2';
 }
 
 function safeEquals(left: string, right: string): boolean {

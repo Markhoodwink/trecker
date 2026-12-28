@@ -669,6 +669,25 @@ describe('App shell', () => {
     expect(container.textContent).toContain('Силовой низ');
     expect(container.textContent).toContain('Шло уверенно');
 
+    // Переключаем выбор на другой день текущего месяца: у сегодняшнего дня нет красной рамки и красной точки
+    const otherDayBtn = Array.from(
+      container.querySelectorAll('[role="group"][aria-label^="Календарь за"] button'),
+    ).find(
+      (btn) =>
+        !btn.className.includes('opacity-35') &&
+        !(btn.getAttribute('aria-label') ?? '').includes('сегодня'),
+    ) as HTMLButtonElement;
+    expect(otherDayBtn).toBeDefined();
+    await act(async () => {
+      otherDayBtn.click();
+    });
+    const todayBtn = container.querySelector(
+      '[role="group"][aria-label^="Календарь за"] button[aria-label*="сегодня"]',
+    ) as HTMLButtonElement;
+    expect(todayBtn).not.toBeNull();
+    expect(todayBtn.className).not.toContain('ring-[#EF4444]');
+    expect(todayBtn.querySelector('[class*="bg-[#EF4444]"]')).toBeNull();
+
     await act(async () => {
       root.unmount();
     });
@@ -861,8 +880,14 @@ describe('App shell', () => {
     await act(async () => { getTab('Обзор').click(); });
     const quadsZone = container.querySelector('g[role="button"][aria-label^="Квадрицепс —"]') as SVGGElement;
     expect(quadsZone.getAttribute('aria-label')).not.toContain('Давно не было');
-    expect(container.querySelector('[data-blend-layer="multiply"][clip-path] [data-muscle="quads"]')).not.toBeNull();
-    expect(container.querySelector('[data-blend-layer="boost"][clip-path] [data-muscle="quads"]')).not.toBeNull();
+    const multiplySvg = container.querySelector('svg[data-blend-layer="multiply"]') as SVGSVGElement | null;
+    const colorSvg = container.querySelector('svg[data-blend-layer="color"]') as SVGSVGElement | null;
+    expect(multiplySvg).not.toBeNull();
+    expect(colorSvg).not.toBeNull();
+    expect(multiplySvg?.style.mixBlendMode).toBe('multiply');
+    expect(colorSvg?.style.mixBlendMode).toBe('color');
+    expect(multiplySvg?.querySelector('[clip-path] [data-muscle="quads"]')).not.toBeNull();
+    expect(colorSvg?.querySelector('[clip-path] [data-muscle="quads"]')).not.toBeNull();
     expect(container.querySelector('feGaussianBlur')).toBeNull();
     expect(container.textContent).not.toContain('Готовность 100%');
     expect(container.textContent).toContain('0 трен. / 7 дн.');

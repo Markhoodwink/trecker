@@ -270,10 +270,10 @@ export function HistoryCalendar({
         <div className="grid grid-cols-7 gap-1.5" role="group" aria-label={`Календарь за ${monthData.monthLabelRu}`}>
           {monthData.days.map((day) => {
             const isSelected = day.dateKey === selectedDateKey;
-            const ringClass = isSelected
-              ? 'ring-2 ring-[#F4F4F5]'
-              : day.isToday
-                ? 'ring-1 ring-[#EF4444]/75'
+            const ringClass = isSelected ? 'ring-2 ring-[#F4F4F5]' : '';
+            const todayBorderClass =
+              day.isToday && !isSelected && day.dominantIntensity === 'none'
+                ? 'border-[#52525B]'
                 : '';
             return (
               <button
@@ -284,15 +284,17 @@ export function HistoryCalendar({
                 onClick={() => handleSelectDay(day)}
                 className={`relative aspect-square min-h-[42px] rounded-xl border text-xs font-semibold tabular-nums flex items-center justify-center transition-colors ${
                   DAY_CELL_CLASSES[day.dominantIntensity]
-                } ${day.isCurrentMonth ? '' : 'opacity-35'} ${ringClass}`}
+                } ${todayBorderClass} ${day.isCurrentMonth ? '' : 'opacity-35'} ${ringClass}`}
               >
-                {day.isToday && !isSelected && (
-                  <span
-                    className="absolute top-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-[#EF4444]"
-                    aria-hidden="true"
-                  />
-                )}
-                <span>{day.dayNumber}</span>
+                <span
+                  className={
+                    day.isToday
+                      ? 'underline decoration-[#F4F4F5]/75 decoration-[1.5px] underline-offset-[3px]'
+                      : undefined
+                  }
+                >
+                  {day.dayNumber}
+                </span>
                 {day.workoutsCount > 1 && (
                   <span
                     className="absolute top-0.5 right-0.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[#09090B]/85 border border-[#26262F] text-[9px] leading-none text-[#F4F4F5] inline-flex items-center justify-center tabular-nums"

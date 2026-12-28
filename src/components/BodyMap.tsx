@@ -36,43 +36,33 @@ const STATUS_TINT: Record<
   {
     multiplyColor: string;
     multiplyOpacity: number;
-    boostColor: string;
-    boostOpacity: number;
-    rimColor: string;
-    rimOpacity: number;
+    colorTint: string;
+    colorOpacity: number;
   }
 > = {
   overloaded: {
     multiplyColor: '#DC2626',
-    multiplyOpacity: 0.86,
-    boostColor: '#EF4444',
-    boostOpacity: 0.32,
-    rimColor: '#EF4444',
-    rimOpacity: 0.55,
+    multiplyOpacity: 0.62,
+    colorTint: '#EF4444',
+    colorOpacity: 0.58,
   },
   recovering: {
     multiplyColor: '#D97706',
-    multiplyOpacity: 0.85,
-    boostColor: '#F59E0B',
-    boostOpacity: 0.28,
-    rimColor: '#F59E0B',
-    rimOpacity: 0.5,
+    multiplyOpacity: 0.54,
+    colorTint: '#F59E0B',
+    colorOpacity: 0.52,
   },
   ready: {
     multiplyColor: '#16A34A',
-    multiplyOpacity: 0.78,
-    boostColor: '#22C55E',
-    boostOpacity: 0.24,
-    rimColor: '#22C55E',
-    rimOpacity: 0.45,
+    multiplyOpacity: 0.36,
+    colorTint: '#22C55E',
+    colorOpacity: 0.34,
   },
   fresh: {
     multiplyColor: 'transparent',
     multiplyOpacity: 0,
-    boostColor: 'transparent',
-    boostOpacity: 0,
-    rimColor: 'transparent',
-    rimOpacity: 0,
+    colorTint: 'transparent',
+    colorOpacity: 0,
   },
 };
 
@@ -198,7 +188,10 @@ export function BodyMap({
 }: BodyMapProps) {
   const [hoveredMuscle, setHoveredMuscle] = useState<MuscleGroup | null>(null);
   const [pressedMuscle, setPressedMuscle] = useState<MuscleGroup | null>(null);
-  const clipId = `body-map-silhouette-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const baseId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const clipMultiplyId = `body-map-clip-m-${baseId}`;
+  const clipColorId = `body-map-clip-c-${baseId}`;
+  const clipHitId = `body-map-clip-h-${baseId}`;
 
   const allZones = [...FRONT_MUSCLE_ZONES, ...BACK_MUSCLE_ZONES];
   const activeZones = allZones.filter(
@@ -226,6 +219,7 @@ export function BodyMap({
         style={{
           aspectRatio: `${BODY_MAP_IMAGE_WIDTH} / ${BODY_MAP_IMAGE_HEIGHT}`,
           contain: 'layout paint',
+          isolation: 'isolate',
         }}
       >
         <img
@@ -235,28 +229,22 @@ export function BodyMap({
           draggable={false}
         />
 
+        {/* Слой 1: multiply прямо на <svg>-соседе <img>, чтобы сохранить 3D-рельеф и тени */}
         <svg
           viewBox={BODY_MAP_VIEWBOX}
           preserveAspectRatio="xMidYMid meet"
-          className="absolute inset-0 h-full w-full select-none"
-          style={{ touchAction: 'pan-y' }}
-          role="group"
-          aria-label="Интерактивная карта мышц"
+          data-blend-layer="multiply"
+          className="absolute inset-0 h-full w-full select-none pointer-events-none"
+          style={{ mixBlendMode: 'multiply' }}
+          aria-hidden="true"
         >
           <defs>
-            <clipPath id={clipId}>
+            <clipPath id={clipMultiplyId}>
               <path d={FRONT_SILHOUETTE_CLIP_PATH} />
               <path d={BACK_SILHOUETTE_CLIP_PATH} />
             </clipPath>
           </defs>
-
-          {/* Насыщенное двухслойное тонирование 3D-мышц без SVG-размытия для 60–120 FPS на телефоне */}
-          <g
-            clipPath={`url(#${clipId})`}
-            data-blend-layer="multiply"
-            style={{ mixBlendMode: 'multiply' }}
-            pointerEvents="none"
-          >
+          <g clipPath={`url(#${clipMultiplyId})`}>
             {activeZones.map((zone, idx) => {
               const status = muscles[zone.muscle].status;
               const tint = STATUS_TINT[status];
@@ -275,27 +263,34 @@ export function BodyMap({
               );
             })}
           </g>
+        </svg>
 
-          <g
-            clipPath={`url(#${clipId})`}
-            data-blend-layer="boost"
-            style={{ mixBlendMode: 'normal' }}
-            pointerEvents="none"
-          >
+        {/* Слой 2: color прямо на <svg>-соседе <img> — чистый оттенок без потери яркости рельефа */}
+        <svg
+          viewBox={BODY_MAP_VIEWBOX}
+          preserveAspectRatio="xMidYMid meet"
+          data-blend-layer="color"
+          className="absolute inset-0 h-full w-full select-none pointer-events-none"
+          style={{ mixBlendMode: 'color' }}
+          aria-hidden="true"
+        >
+          <defs>
+            <clipPath id={clipColorId}>
+              <path d={FRONT_SILHOUETTE_CLIP_PATH} />
+              <path d={BACK_SILHOUETTE_CLIP_PATH} />
+            </clipPath>
+          </defs>
+          <g clipPath={`url(#${clipColorId})`}>
             {activeZones.map((zone, idx) => {
               const status = muscles[zone.muscle].status;
               const tint = STATUS_TINT[status];
               return (
                 <g
-                  key={`b-${zone.muscle}-${idx}`}
+                  key={`c-${zone.muscle}-${idx}`}
                   data-muscle={zone.muscle}
                   data-status={status}
-                  fill={tint.boostColor}
-                  fillOpacity={tint.boostOpacity}
-                  stroke={tint.rimColor}
-                  strokeOpacity={tint.rimOpacity}
-                  strokeWidth={4}
-                  strokeLinejoin="round"
+                  fill={tint.colorTint}
+                  fillOpacity={tint.colorOpacity}
                 >
                   {zone.paths.map((d, pIdx) => (
                     <path key={pIdx} d={d} />
@@ -304,9 +299,26 @@ export function BodyMap({
               );
             })}
           </g>
+        </svg>
+
+        {/* Интерактивный слой кликов и маркеров поверх тонированной 3D-фигуры */}
+        <svg
+          viewBox={BODY_MAP_VIEWBOX}
+          preserveAspectRatio="xMidYMid meet"
+          className="absolute inset-0 h-full w-full select-none"
+          style={{ touchAction: 'pan-y' }}
+          role="group"
+          aria-label="Интерактивная карта мышц"
+        >
+          <defs>
+            <clipPath id={clipHitId}>
+              <path d={FRONT_SILHOUETTE_CLIP_PATH} />
+              <path d={BACK_SILHOUETTE_CLIP_PATH} />
+            </clipPath>
+          </defs>
 
           {/* Кликабельные зоны спереди и сзади */}
-          <g clipPath={`url(#${clipId})`}>
+          <g clipPath={`url(#${clipHitId})`}>
             <InteractiveHitboxes
               zones={allZones}
               muscles={muscles}

@@ -110,7 +110,7 @@ export function TemplateMusclePreview({
           height={BODY_MAP_IMAGE_HEIGHT}
         />
 
-        {/* Насыщенная двухслойная заливка целевых мышц без SVG-размытия */}
+        {/* Двухслойное тонирование целевых мышц (multiply + color) с сохранением 3D-рельефа */}
         <g
           clipPath={`url(#${clipId})`}
           data-blend-layer="multiply"
@@ -123,7 +123,7 @@ export function TemplateMusclePreview({
               <g
                 key={`m-${zone.muscle}`}
                 fill={isPrimary ? '#DC2626' : '#D97706'}
-                fillOpacity={isPrimary ? 0.86 : 0.85}
+                fillOpacity={isPrimary ? 0.62 : 0.54}
               >
                 {zone.paths.map((d, idx) => (
                   <path key={idx} d={d} />
@@ -135,21 +135,17 @@ export function TemplateMusclePreview({
 
         <g
           clipPath={`url(#${clipId})`}
-          data-blend-layer="boost"
-          style={{ mixBlendMode: 'normal' }}
+          data-blend-layer="color"
+          style={{ mixBlendMode: 'color' }}
           pointerEvents="none"
         >
           {highlighted.map((zone) => {
             const isPrimary = primarySet.has(zone.muscle);
             return (
               <g
-                key={`b-${zone.muscle}`}
+                key={`c-${zone.muscle}`}
                 fill={isPrimary ? '#EF4444' : '#F59E0B'}
-                fillOpacity={isPrimary ? 0.32 : 0.28}
-                stroke={isPrimary ? '#EF4444' : '#F59E0B'}
-                strokeOpacity={isPrimary ? 0.5 : 0.45}
-                strokeWidth={3.5}
-                strokeLinejoin="round"
+                fillOpacity={isPrimary ? 0.58 : 0.52}
               >
                 {zone.paths.map((d, idx) => (
                   <path key={idx} d={d} />
