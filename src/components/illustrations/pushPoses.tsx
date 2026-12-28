@@ -251,7 +251,7 @@ function renderDip(p: PosePalette): ReactNode {
 }
 
 function renderOhpBarbell(p: PosePalette): ReactNode {
-  const shoulderOn = p.isActive(['shoulders'], true);
+  const shoulderOn = p.isActive(['rear_delts', 'shoulders'], true);
   const tricepOn = p.isActive(['triceps'], false);
   return (
     <g>
@@ -289,7 +289,7 @@ function renderOhpBarbell(p: PosePalette): ReactNode {
 }
 
 function renderOhpDumbbell(p: PosePalette): ReactNode {
-  const shoulderOn = p.isActive(['shoulders'], true);
+  const shoulderOn = p.isActive(['rear_delts', 'shoulders'], true);
   const tricepOn = p.isActive(['triceps'], false);
   return (
     <g>
@@ -326,7 +326,7 @@ function renderOhpDumbbell(p: PosePalette): ReactNode {
 }
 
 function renderLateralRaise(p: PosePalette): ReactNode {
-  const shoulderOn = p.isActive(['shoulders'], true);
+  const shoulderOn = p.isActive(['rear_delts', 'shoulders'], true);
   return (
     <g>
       <FloorLine />
@@ -364,7 +364,7 @@ function renderLateralRaise(p: PosePalette): ReactNode {
 }
 
 function renderRearDeltFly(p: PosePalette): ReactNode {
-  const shoulderOn = p.isActive(['shoulders'], true);
+  const shoulderOn = p.isActive(['rear_delts', 'shoulders'], true);
   const backOn = p.isActive(['back'], false);
   return (
     <g>
@@ -397,7 +397,7 @@ function renderRearDeltFly(p: PosePalette): ReactNode {
       <Dumbbell cx={42} cy={30} angle={-30} scale={0.92} equipGrad={p.equipGrad} />
       {/* Rear deltoid cap */}
       {shoulderOn ? (
-        <circle cx={68} cy={43} r={6.2} fill={p.fillFor(['shoulders'], true)} stroke={p.muscleStroke(['shoulders'], true)} strokeWidth="0.7" />
+        <circle cx={68} cy={43} r={6.2} fill={p.fillFor(['rear_delts', 'shoulders'], true)} stroke={p.muscleStroke(['rear_delts', 'shoulders'], true)} strokeWidth="0.7" />
       ) : null}
     </g>
   );

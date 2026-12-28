@@ -65,9 +65,9 @@ function makeWorkout(
 }
 
 describe('База упражнений и шаблонов', () => {
-  it('содержит 62 упражнения с уникальными ID, всеми 11 мышцами, 40 позами и 3 режимами', () => {
+  it('содержит 65 упражнений с уникальными ID, всеми 12 мышцами, 40 позами и 3 режимами', () => {
     expect(BUILT_IN_EXERCISES.length).toBeGreaterThanOrEqual(60);
-    expect(BUILT_IN_EXERCISES.length).toBe(62);
+    expect(BUILT_IN_EXERCISES.length).toBe(65);
 
     const ids = new Set(BUILT_IN_EXERCISES.map((ex) => ex.id));
     expect(ids.size).toBe(BUILT_IN_EXERCISES.length);
@@ -153,7 +153,7 @@ describe('База упражнений и шаблонов', () => {
         deletedAt: NOW.toISOString(),
       },
     ]);
-    expect(combined).toHaveLength(63);
+    expect(combined).toHaveLength(66);
     expect(findExerciseById(combined, 'custom-active')).toBeDefined();
     expect(findExerciseById(combined, 'custom-deleted')).toBeUndefined();
   });

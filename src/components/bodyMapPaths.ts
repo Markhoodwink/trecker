@@ -366,7 +366,7 @@ const BACK_CALVES_LEFT =
 
 export const BACK_MUSCLE_ZONES: MuscleZoneDefinition[] = [
   {
-    muscle: 'shoulders',
+    muscle: 'rear_delts',
     paths: mirrorPair(BACK_SHOULDERS_LEFT, BACK_AXIS_X),
   },
   {

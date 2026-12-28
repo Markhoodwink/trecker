@@ -50,10 +50,10 @@ export const FOCUS_PRESET_META: FocusPresetMeta[] = [
   },
   {
     id: 'upper_pull',
-    labelRu: 'Тяговые (спина, бицепс, предплечья)',
+    labelRu: 'Тяговые (спина, задняя дельта, бицепс, предплечья)',
     shortLabelRu: 'Тяговые',
     defaultWeeklySets: 14,
-    muscles: ['back', 'biceps', 'forearms'],
+    muscles: ['back', 'rear_delts', 'biceps', 'forearms'],
   },
   {
     id: 'arms',

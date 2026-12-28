@@ -55,6 +55,64 @@ describe('База упражнений v1.6.0', () => {
     expect(ex).toBeDefined();
     expect(ex?.name).toBe('Сгибание рук с гантелями стоя');
   });
+
+  it('разделяет нагрузку плеч (махи в стороны) и задней дельты (тяга косички в блоке)', () => {
+    const facePull = findExerciseById(BUILT_IN_EXERCISES, 'cable-face-pull');
+    expect(facePull).toBeDefined();
+    expect(facePull?.name).toContain('Тяга косички');
+    expect(facePull?.primaryMuscles).toEqual(['rear_delts']);
+
+    const iso = NOW.toISOString();
+    const lateralOnly: WorkoutSession[] = [
+      {
+        id: 'w-lat',
+        title: 'Махи',
+        startedAt: iso,
+        finishedAt: iso,
+        updatedAt: iso,
+        exercises: [
+          {
+            id: 'e-lat',
+            exerciseId: 'dumbbell-lateral-raise',
+            sets: [
+              { id: 's1', weightKg: 10, reps: 15, rir: 1, isWarmup: false, completed: true },
+              { id: 's2', weightKg: 10, reps: 15, rir: 1, isWarmup: false, completed: true },
+              { id: 's3', weightKg: 10, reps: 15, rir: 1, isWarmup: false, completed: true },
+            ],
+          },
+        ],
+      },
+    ];
+    const latOverview = computeSmartOverview(lateralOnly, BUILT_IN_EXERCISES, NOW);
+    expect(latOverview.muscles.shoulders.fatigueScore).toBeGreaterThan(0);
+    expect(latOverview.muscles.rear_delts.status).toBe('fresh');
+    expect(latOverview.muscles.rear_delts.fatigueScore).toBe(0);
+
+    const facePullOnly: WorkoutSession[] = [
+      {
+        id: 'w-fp',
+        title: 'Задняя дельта',
+        startedAt: iso,
+        finishedAt: iso,
+        updatedAt: iso,
+        exercises: [
+          {
+            id: 'e-fp',
+            exerciseId: 'cable-face-pull',
+            sets: [
+              { id: 's1', weightKg: 25, reps: 15, rir: 1, isWarmup: false, completed: true },
+              { id: 's2', weightKg: 25, reps: 15, rir: 1, isWarmup: false, completed: true },
+              { id: 's3', weightKg: 25, reps: 15, rir: 1, isWarmup: false, completed: true },
+            ],
+          },
+        ],
+      },
+    ];
+    const fpOverview = computeSmartOverview(facePullOnly, BUILT_IN_EXERCISES, NOW);
+    expect(fpOverview.muscles.rear_delts.fatigueScore).toBeGreaterThan(0);
+    expect(fpOverview.muscles.shoulders.status).toBe('fresh');
+    expect(fpOverview.muscles.shoulders.fatigueScore).toBe(0);
+  });
 });
 
 describe('aiStatsExport', () => {

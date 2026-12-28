@@ -76,7 +76,7 @@ const HOTSPOT_MARKERS: Array<{ muscle: MuscleGroup; x: number; y: number }> = [
   { muscle: 'quads', x: 524, y: 996 },
   { muscle: 'calves', x: 516, y: 1380 },
   // Сзади
-  { muscle: 'shoulders', x: 1492, y: 444 },
+  { muscle: 'rear_delts', x: 1492, y: 444 },
   { muscle: 'back', x: 1687, y: 540 },
   { muscle: 'triceps', x: 1466, y: 580 },
   { muscle: 'forearms', x: 1412, y: 760 },

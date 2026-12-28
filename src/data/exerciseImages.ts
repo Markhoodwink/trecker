@@ -105,13 +105,16 @@ export const BUILT_IN_EXERCISE_IMAGES: Record<string, ExerciseImageAsset> = {
   'seated-cable-row': CANONICAL_POSE_IMAGES.row_cable,
   't-bar-row': lightGif('t-bar-row.gif'),
 
-  // Плечи (6)
+  // Плечи (5) и задняя дельта (4)
   'barbell-ohp': CANONICAL_POSE_IMAGES.ohp_barbell,
   'dumbbell-shoulder-press': CANONICAL_POSE_IMAGES.ohp_dumbbell,
   'machine-shoulder-press': CANONICAL_POSE_IMAGES.ohp_dumbbell,
   'dumbbell-lateral-raise': CANONICAL_POSE_IMAGES.lateral_raise,
   'cable-lateral-raise': lightGif('cable-lateral-raise.gif'),
   'reverse-pec-deck': CANONICAL_POSE_IMAGES.rear_delt_fly,
+  'cable-face-pull': CANONICAL_POSE_IMAGES.rear_delt_fly,
+  'bent-over-dumbbell-rear-delt-fly': CANONICAL_POSE_IMAGES.rear_delt_fly,
+  'cable-rear-delt-fly': CANONICAL_POSE_IMAGES.rear_delt_fly,
 
   // Бицепс (5)
   'barbell-curl': CANONICAL_POSE_IMAGES.curl_barbell,

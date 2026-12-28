@@ -29,6 +29,7 @@ const UPPER_MUSCLES = new Set<MuscleGroup>([
   'chest',
   'back',
   'shoulders',
+  'rear_delts',
   'biceps',
   'triceps',
 ]);
@@ -56,7 +57,7 @@ function resolveCropPreset(primaryMuscles: MuscleGroup[]): CropPreset {
   }
 
   const backUpper = primaryMuscles.filter(
-    (m) => m === 'back' || m === 'triceps',
+    (m) => m === 'back' || m === 'triceps' || m === 'rear_delts',
   ).length;
   const frontUpper = primaryMuscles.filter(
     (m) => m === 'chest' || m === 'biceps',
