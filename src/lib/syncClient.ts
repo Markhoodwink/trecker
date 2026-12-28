@@ -2,6 +2,8 @@ import {
   SYNC_CODE_HEADER,
   type ActiveWorkoutDraft,
   type CustomExercise,
+  type DailyCheckIn,
+  type FavoriteExercisesState,
   type PendingMutations,
   type ProfileCheckResponse,
   type SleepEntry,
@@ -12,7 +14,29 @@ import {
   type WorkoutSession,
   type WorkoutTemplate,
 } from '../../shared/types';
-import { BUILT_IN_TEMPLATES } from '../data/templates';
+import {
+  countPendingMutations,
+  createEmptyPendingMutations,
+  createInitialSnapshot,
+  generateSyncCode,
+  isNetworkError,
+  isValidSyncCode,
+  mergeSnapshots,
+  normalizeSyncCode,
+  parseValidFavorites,
+  pruneSentMutations,
+  snapshotSentMutations,
+} from './syncMerge';
+
+export {
+  countPendingMutations,
+  createEmptyPendingMutations,
+  createInitialSnapshot,
+  generateSyncCode,
+  isValidSyncCode,
+  mergeSnapshots,
+  normalizeSyncCode,
+};
 
 export const SNAPSHOT_STORAGE_KEY = 'trecker.snapshot.v1';
 export const PENDING_STORAGE_KEY = 'trecker.pending.v1';
@@ -21,45 +45,62 @@ export const DRAFT_STORAGE_KEY = 'trecker.draft.v1';
 export const LAST_SYNCED_STORAGE_KEY = 'trecker.lastSyncedAt.v1';
 export const SYNC_CODE_STORAGE_KEY = 'trecker_sync_code_v1';
 
-const SYNC_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const SYNC_CODE_PATTERN =
-  /^(?:[A-Z0-9]{2,6}(?:-[A-Z0-9]{2,8}){1,3}|[A-Z0-9]{6,24})$/;
-
-export function normalizeSyncCode(raw: string): string {
-  return raw.trim().toUpperCase();
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
 }
 
-export function isValidSyncCode(raw: string): boolean {
-  const normalized = normalizeSyncCode(raw);
-  if (!normalized) return false;
-  if (
-    normalized.includes('.') ||
-    normalized.includes('/') ||
-    normalized.includes('\\') ||
-    /\s/.test(normalized)
-  ) {
-    return false;
+type EntityMap = {
+  workouts: WorkoutSession;
+  customExercises: CustomExercise;
+  templates: WorkoutTemplate;
+  sleepEntries: SleepEntry;
+  dailyCheckIns: DailyCheckIn;
+};
+
+export type SyncEntityType = keyof EntityMap;
+
+function getDefaultStorage(): StorageLike | null {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage;
+    }
+  } catch {
+    return null;
   }
-  return SYNC_CODE_PATTERN.test(normalized);
+  return null;
 }
 
-function randomByte(index: number): number {
-  if (typeof globalThis.crypto?.getRandomValues === 'function') {
-    const arr = new Uint8Array(1);
-    globalThis.crypto.getRandomValues(arr);
-    return arr[0] ?? 0;
+function readJson<T>(key: string, storage?: StorageLike): T | null {
+  const store = storage ?? getDefaultStorage();
+  if (!store) return null;
+  try {
+    const raw = store.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
   }
-  return Math.floor((Math.random() * 256 + index * 37) % 256);
 }
 
-export function generateSyncCode(): string {
-  let part1 = '';
-  let part2 = '';
-  for (let i = 0; i < 4; i += 1) {
-    part1 += SYNC_CODE_ALPHABET[randomByte(i) % SYNC_CODE_ALPHABET.length];
-    part2 += SYNC_CODE_ALPHABET[randomByte(i + 4) % SYNC_CODE_ALPHABET.length];
+function writeJson(key: string, value: unknown, storage?: StorageLike): void {
+  const store = storage ?? getDefaultStorage();
+  if (!store) return;
+  try {
+    store.setItem(key, JSON.stringify(value));
+  } catch {
+    // Хранилище недоступно или переполнено
   }
-  return `TRK-${part1}-${part2}`;
+}
+
+function removeKey(key: string, storage?: StorageLike): void {
+  const store = storage ?? getDefaultStorage();
+  if (!store) return;
+  try {
+    store.removeItem(key);
+  } catch {
+    // Игнорируем ошибку удаления
+  }
 }
 
 export function loadSyncCode(storage?: StorageLike): string {
@@ -91,184 +132,24 @@ export function saveSyncCode(code: string, storage?: StorageLike): void {
   }
 }
 
-export interface StorageLike {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-}
-
-type EntityMap = {
-  workouts: WorkoutSession;
-  customExercises: CustomExercise;
-  templates: WorkoutTemplate;
-  sleepEntries: SleepEntry;
-};
-
-export type SyncEntityType = keyof EntityMap;
-
-interface VersionedEntity {
-  id: string;
-  updatedAt: string;
-  deletedAt?: string;
-}
-
-function getDefaultStorage(): StorageLike | null {
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      return window.localStorage;
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-function readJson<T>(key: string, storage?: StorageLike): T | null {
-  const store = storage ?? getDefaultStorage();
-  if (!store) return null;
-  try {
-    const raw = store.getItem(key);
-    if (!raw) return null;
-    return JSON.parse(raw) as T;
-  } catch {
-    return null;
-  }
-}
-
-function writeJson(key: string, value: unknown, storage?: StorageLike): void {
-  const store = storage ?? getDefaultStorage();
-  if (!store) return;
-  try {
-    store.setItem(key, JSON.stringify(value));
-  } catch {
-    // Хранилище недоступно или переполнено
-  }
-}
-
-function removeKey(key: string, storage?: StorageLike): void {
-  const store = storage ?? getDefaultStorage();
-  if (!store) return;
-  try {
-    store.removeItem(key);
-  } catch {
-    // Игнорируем ошибку удаления
-  }
-}
-
-function parseTimestamp(iso: string | undefined): number {
-  if (!iso) return 0;
-  const ms = Date.parse(iso);
-  return Number.isNaN(ms) ? 0 : ms;
-}
-
-function mergeEntityLists<T extends VersionedEntity>(
-  localList: T[],
-  remoteList: T[],
-): T[] {
-  const byId = new Map<string, T>();
-
-  const upsert = (item: T): void => {
-    const existing = byId.get(item.id);
-    if (!existing) {
-      byId.set(item.id, item);
-      return;
-    }
-    const existingMs = parseTimestamp(existing.updatedAt);
-    const candidateMs = parseTimestamp(item.updatedAt);
-    if (candidateMs > existingMs) {
-      byId.set(item.id, item);
-      return;
-    }
-    if (candidateMs === existingMs && item.deletedAt && !existing.deletedAt) {
-      byId.set(item.id, item);
-    }
-  };
-
-  for (const item of localList) upsert(item);
-  for (const item of remoteList) upsert(item);
-
-  return Array.from(byId.values()).sort((a, b) => a.id.localeCompare(b.id));
-}
-
-function mergeFocusGoalLww(
-  localGoal?: TrainingFocusGoal,
-  remoteGoal?: TrainingFocusGoal,
-): TrainingFocusGoal | undefined {
-  if (!localGoal) return remoteGoal;
-  if (!remoteGoal) return localGoal;
-  return parseTimestamp(remoteGoal.updatedAt) > parseTimestamp(localGoal.updatedAt)
-    ? remoteGoal
-    : localGoal;
-}
-
-export function mergeSnapshots(
-  local: TreckerDatabaseSnapshot,
-  remote: TreckerDatabaseSnapshot,
-): TreckerDatabaseSnapshot {
-  const localMs = parseTimestamp(local.updatedAt);
-  const remoteMs = parseTimestamp(remote.updatedAt);
-  const updatedAt = remoteMs >= localMs ? remote.updatedAt : local.updatedAt;
-  const focusGoal = mergeFocusGoalLww(local.focusGoal, remote.focusGoal);
-
-  return {
-    version: Math.max(local.version || 1, remote.version || 1),
-    updatedAt,
-    workouts: mergeEntityLists(local.workouts, remote.workouts),
-    customExercises: mergeEntityLists(
-      local.customExercises,
-      remote.customExercises,
-    ),
-    templates: mergeEntityLists(local.templates, remote.templates),
-    sleepEntries: mergeEntityLists(local.sleepEntries, remote.sleepEntries),
-    ...(focusGoal ? { focusGoal } : {}),
-  };
-}
-
-export function createInitialSnapshot(): TreckerDatabaseSnapshot {
-  return {
-    version: 1,
-    updatedAt: '2026-01-01T00:00:00.000Z',
-    workouts: [],
-    customExercises: [],
-    templates: BUILT_IN_TEMPLATES.map((tpl) => ({
-      ...tpl,
-      items: tpl.items.map((item) => ({ ...item })),
-    })),
-    sleepEntries: [],
-  };
-}
-
-export function createEmptyPendingMutations(): PendingMutations {
-  return {
-    workouts: [],
-    customExercises: [],
-    templates: [],
-    sleepEntries: [],
-  };
-}
-
-export function loadLocalSnapshot(
-  storage?: StorageLike,
-): TreckerDatabaseSnapshot {
-  const stored = readJson<TreckerDatabaseSnapshot>(
-    SNAPSHOT_STORAGE_KEY,
-    storage,
-  );
+export function loadLocalSnapshot(storage?: StorageLike): TreckerDatabaseSnapshot {
+  const stored = readJson<TreckerDatabaseSnapshot>(SNAPSHOT_STORAGE_KEY, storage);
   if (!stored || !Array.isArray(stored.workouts)) {
     return createInitialSnapshot();
   }
+  const favorites = parseValidFavorites(stored.favorites);
   return {
     version: typeof stored.version === 'number' ? stored.version : 1,
     updatedAt: stored.updatedAt || '2026-01-01T00:00:00.000Z',
     workouts: stored.workouts,
-    customExercises: Array.isArray(stored.customExercises)
-      ? stored.customExercises
-      : [],
+    customExercises: Array.isArray(stored.customExercises) ? stored.customExercises : [],
     templates:
       Array.isArray(stored.templates) && stored.templates.length > 0
         ? stored.templates
         : createInitialSnapshot().templates,
     sleepEntries: Array.isArray(stored.sleepEntries) ? stored.sleepEntries : [],
+    dailyCheckIns: Array.isArray(stored.dailyCheckIns) ? stored.dailyCheckIns : [],
+    ...(favorites ? { favorites } : {}),
     ...(stored.focusGoal && typeof stored.focusGoal.target === 'string'
       ? { focusGoal: stored.focusGoal }
       : {}),
@@ -283,15 +164,16 @@ export function saveLocalSnapshot(
 }
 
 export function loadPendingMutations(storage?: StorageLike): PendingMutations {
-  const stored = readJson<PendingMutations>(PENDING_STORAGE_KEY, storage);
+  const stored = readJson<Partial<PendingMutations>>(PENDING_STORAGE_KEY, storage);
   if (!stored) return createEmptyPendingMutations();
+  const favorites = parseValidFavorites(stored.favorites);
   return {
     workouts: Array.isArray(stored.workouts) ? stored.workouts : [],
-    customExercises: Array.isArray(stored.customExercises)
-      ? stored.customExercises
-      : [],
+    customExercises: Array.isArray(stored.customExercises) ? stored.customExercises : [],
     templates: Array.isArray(stored.templates) ? stored.templates : [],
     sleepEntries: Array.isArray(stored.sleepEntries) ? stored.sleepEntries : [],
+    dailyCheckIns: Array.isArray(stored.dailyCheckIns) ? stored.dailyCheckIns : [],
+    ...(favorites ? { favorites } : {}),
     ...(stored.focusGoal && typeof stored.focusGoal.target === 'string'
       ? { focusGoal: stored.focusGoal }
       : {}),
@@ -311,18 +193,12 @@ export function enqueueMutation<K extends SyncEntityType>(
   storage?: StorageLike,
 ): PendingMutations {
   const pending = loadPendingMutations(storage);
-  const currentList = pending[entityType] as Array<EntityMap[K]>;
+  const currentList = (pending[entityType] ?? []) as Array<EntityMap[K]>;
   const existingIdx = currentList.findIndex((item) => item.id === entity.id);
   const nextList = [...currentList];
-  if (existingIdx >= 0) {
-    nextList[existingIdx] = entity;
-  } else {
-    nextList.push(entity);
-  }
-  const updated: PendingMutations = {
-    ...pending,
-    [entityType]: nextList,
-  };
+  if (existingIdx >= 0) nextList[existingIdx] = entity;
+  else nextList.push(entity);
+  const updated: PendingMutations = { ...pending, [entityType]: nextList };
   savePendingMutations(updated, storage);
   return updated;
 }
@@ -331,36 +207,25 @@ export function enqueueFocusGoal(
   focusGoal: TrainingFocusGoal,
   storage?: StorageLike,
 ): PendingMutations {
-  const pending = loadPendingMutations(storage);
-  const updated: PendingMutations = {
-    ...pending,
-    focusGoal,
-  };
+  const updated: PendingMutations = { ...loadPendingMutations(storage), focusGoal };
   savePendingMutations(updated, storage);
   return updated;
 }
 
-export function countPendingMutations(pending: PendingMutations): number {
-  return (
-    pending.workouts.length +
-    pending.customExercises.length +
-    pending.templates.length +
-    pending.sleepEntries.length +
-    (pending.focusGoal ? 1 : 0)
-  );
+export function enqueueFavorites(
+  favorites: FavoriteExercisesState,
+  storage?: StorageLike,
+): PendingMutations {
+  const updated: PendingMutations = { ...loadPendingMutations(storage), favorites };
+  savePendingMutations(updated, storage);
+  return updated;
 }
 
 export function resolveDefaultApiBaseUrl(): string {
   if (typeof window !== 'undefined') {
-    const cap = (
-      window as { Capacitor?: { isNativePlatform?: () => boolean } }
-    ).Capacitor;
-    if (cap?.isNativePlatform?.()) {
-      return 'https://trecker.mark-kun.ru';
-    }
-    if (window.location?.origin?.startsWith('http')) {
-      return window.location.origin;
-    }
+    const cap = (window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+    if (cap?.isNativePlatform?.()) return 'https://trecker.mark-kun.ru';
+    if (window.location?.origin?.startsWith('http')) return window.location.origin;
   }
   return 'http://localhost:3010';
 }
@@ -376,23 +241,15 @@ export function loadSyncSettings(storage?: StorageLike): SyncSettings {
   };
 }
 
-export function saveSyncSettings(
-  settings: SyncSettings,
-  storage?: StorageLike,
-): void {
+export function saveSyncSettings(settings: SyncSettings, storage?: StorageLike): void {
   writeJson(
     SETTINGS_STORAGE_KEY,
-    {
-      apiBaseUrl: settings.apiBaseUrl.trim(),
-      apiKey: settings.apiKey,
-    },
+    { apiBaseUrl: settings.apiBaseUrl.trim(), apiKey: settings.apiKey },
     storage,
   );
 }
 
-export function loadActiveDraft(
-  storage?: StorageLike,
-): ActiveWorkoutDraft | null {
+export function loadActiveDraft(storage?: StorageLike): ActiveWorkoutDraft | null {
   return readJson<ActiveWorkoutDraft>(DRAFT_STORAGE_KEY, storage);
 }
 
@@ -400,11 +257,8 @@ export function saveActiveDraft(
   draft: ActiveWorkoutDraft | null,
   storage?: StorageLike,
 ): void {
-  if (draft === null) {
-    removeKey(DRAFT_STORAGE_KEY, storage);
-    return;
-  }
-  writeJson(DRAFT_STORAGE_KEY, draft, storage);
+  if (draft === null) removeKey(DRAFT_STORAGE_KEY, storage);
+  else writeJson(DRAFT_STORAGE_KEY, draft, storage);
 }
 
 export function loadLastSyncedAt(storage?: StorageLike): string | null {
@@ -417,10 +271,7 @@ export function loadLastSyncedAt(storage?: StorageLike): string | null {
   }
 }
 
-export function saveLastSyncedAt(
-  isoTimestamp: string,
-  storage?: StorageLike,
-): void {
+export function saveLastSyncedAt(isoTimestamp: string, storage?: StorageLike): void {
   const store = storage ?? getDefaultStorage();
   if (!store) return;
   try {
@@ -430,50 +281,10 @@ export function saveLastSyncedAt(
   }
 }
 
-export function buildEffectiveApiUrl(
-  settings: SyncSettings,
-  path: string,
-): string {
-  const base = (settings.apiBaseUrl.trim() || resolveDefaultApiBaseUrl()).replace(
-    /\/+$/,
-    '',
-  );
+export function buildEffectiveApiUrl(settings: SyncSettings, path: string): string {
+  const base = (settings.apiBaseUrl.trim() || resolveDefaultApiBaseUrl()).replace(/\/+$/, '');
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   return `${base}${normalizedPath}`;
-}
-
-function buildSentIndex<T extends VersionedEntity>(
-  items: T[],
-): Map<string, string> {
-  const map = new Map<string, string>();
-  for (const item of items) {
-    map.set(item.id, item.updatedAt);
-  }
-  return map;
-}
-
-function pruneSentItems<T extends VersionedEntity>(
-  current: T[],
-  sent: Map<string, string>,
-): T[] {
-  return current.filter((item) => {
-    const sentUpdatedAt = sent.get(item.id);
-    return sentUpdatedAt === undefined || item.updatedAt !== sentUpdatedAt;
-  });
-}
-
-function isNetworkError(error: unknown): boolean {
-  if (error instanceof TypeError) return true;
-  if (error instanceof Error) {
-    const msg = error.message.toLowerCase();
-    return (
-      msg.includes('network') ||
-      msg.includes('fetch') ||
-      msg.includes('econnrefused') ||
-      msg.includes('offline')
-    );
-  }
-  return false;
 }
 
 export interface SyncWithServerOptions {
@@ -492,15 +303,20 @@ export interface SyncWithServerResult {
   offline: boolean;
 }
 
+function buildAuthHeaders(settings: SyncSettings, syncCode: string): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (settings.apiKey.trim()) headers['X-API-Key'] = settings.apiKey.trim();
+  if (isValidSyncCode(syncCode)) headers[SYNC_CODE_HEADER] = syncCode;
+  return headers;
+}
+
 export async function syncWithServer(
   options: SyncWithServerOptions = {},
 ): Promise<SyncWithServerResult> {
   const storage = options.storage;
   const fetchFn = options.fetchImpl ?? globalThis.fetch;
   const settings = options.settings ?? loadSyncSettings(storage);
-  const syncCode = options.syncCode
-    ? normalizeSyncCode(options.syncCode)
-    : loadSyncCode(storage);
+  const syncCode = options.syncCode ? normalizeSyncCode(options.syncCode) : loadSyncCode(storage);
   const localSnapshot = loadLocalSnapshot(storage);
   const pending = loadPendingMutations(storage);
   const pendingCountBefore = countPendingMutations(pending);
@@ -516,35 +332,16 @@ export async function syncWithServer(
     };
   }
 
-  const headers: Record<string, string> = {};
-  if (settings.apiKey.trim()) {
-    headers['X-API-Key'] = settings.apiKey.trim();
-  }
-  if (isValidSyncCode(syncCode)) {
-    headers[SYNC_CODE_HEADER] = syncCode;
-  }
+  const headers = buildAuthHeaders(settings, syncCode);
 
   try {
-    let remoteSnapshot: TreckerDatabaseSnapshot;
-
     if (pendingCountBefore > 0) {
-      const sentWorkouts = buildSentIndex(pending.workouts);
-      const sentExercises = buildSentIndex(pending.customExercises);
-      const sentTemplates = buildSentIndex(pending.templates);
-      const sentSleep = buildSentIndex(pending.sleepEntries);
-      const sentFocusGoalUpdatedAt = pending.focusGoal?.updatedAt;
-
-      const response = await fetchFn(
-        buildEffectiveApiUrl(settings, '/api/sync/push'),
-        {
-          method: 'POST',
-          headers: {
-            ...headers,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(pending),
-        },
-      );
+      const sent = snapshotSentMutations(pending);
+      const response = await fetchFn(buildEffectiveApiUrl(settings, '/api/sync/push'), {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify(pending),
+      });
 
       if (!response.ok) {
         return {
@@ -561,28 +358,11 @@ export async function syncWithServer(
       }
 
       const payload = (await response.json()) as SyncPushResponse;
-      remoteSnapshot = payload.snapshot;
-
       // Удаляем из очереди только точно отправленные версии, сохраняя правки, сделанные во время запроса
-      const currentPending = loadPendingMutations(storage);
-      const keepFocusGoal =
-        currentPending.focusGoal &&
-        currentPending.focusGoal.updatedAt !== sentFocusGoalUpdatedAt
-          ? currentPending.focusGoal
-          : undefined;
-      const remainingPending: PendingMutations = {
-        workouts: pruneSentItems(currentPending.workouts, sentWorkouts),
-        customExercises: pruneSentItems(
-          currentPending.customExercises,
-          sentExercises,
-        ),
-        templates: pruneSentItems(currentPending.templates, sentTemplates),
-        sleepEntries: pruneSentItems(currentPending.sleepEntries, sentSleep),
-        ...(keepFocusGoal ? { focusGoal: keepFocusGoal } : {}),
-      };
+      const remainingPending = pruneSentMutations(loadPendingMutations(storage), sent);
       savePendingMutations(remainingPending, storage);
 
-      const merged = mergeSnapshots(loadLocalSnapshot(storage), remoteSnapshot);
+      const merged = mergeSnapshots(loadLocalSnapshot(storage), payload.snapshot);
       saveLocalSnapshot(merged, storage);
       const nowIso = new Date().toISOString();
       saveLastSyncedAt(nowIso, storage);
@@ -597,13 +377,10 @@ export async function syncWithServer(
       };
     }
 
-    const response = await fetchFn(
-      buildEffectiveApiUrl(settings, '/api/sync/bootstrap'),
-      {
-        method: 'GET',
-        headers,
-      },
-    );
+    const response = await fetchFn(buildEffectiveApiUrl(settings, '/api/sync/bootstrap'), {
+      method: 'GET',
+      headers,
+    });
 
     if (!response.ok) {
       return {
@@ -622,7 +399,7 @@ export async function syncWithServer(
     const data = (await response.json()) as
       | TreckerDatabaseSnapshot
       | { snapshot: TreckerDatabaseSnapshot };
-    remoteSnapshot =
+    const remoteSnapshot =
       'snapshot' in data && data.snapshot ? data.snapshot : (data as TreckerDatabaseSnapshot);
 
     const merged = mergeSnapshots(loadLocalSnapshot(storage), remoteSnapshot);
@@ -663,10 +440,7 @@ export async function checkRemoteProfile(
 ): Promise<CheckRemoteProfileResult> {
   const normalizedCode = normalizeSyncCode(rawCode);
   if (!isValidSyncCode(normalizedCode)) {
-    return {
-      ok: false,
-      error: 'Проверь формат кода (например, TRK-A1B2-C3D4).',
-    };
+    return { ok: false, error: 'Проверь формат кода (например, TRK-A1B2-C3D4).' };
   }
 
   const storage = options.storage;
@@ -674,24 +448,14 @@ export async function checkRemoteProfile(
   const settings = options.settings ?? loadSyncSettings(storage);
 
   if (typeof fetchFn !== 'function') {
-    return {
-      ok: false,
-      error: 'Сетевые запросы недоступны в текущем окружении.',
-    };
-  }
-
-  const headers: Record<string, string> = {
-    [SYNC_CODE_HEADER]: normalizedCode,
-  };
-  if (settings.apiKey.trim()) {
-    headers['X-API-Key'] = settings.apiKey.trim();
+    return { ok: false, error: 'Сетевые запросы недоступны в текущем окружении.' };
   }
 
   try {
-    const response = await fetchFn(
-      buildEffectiveApiUrl(settings, '/api/profile/check'),
-      { method: 'GET', headers },
-    );
+    const response = await fetchFn(buildEffectiveApiUrl(settings, '/api/profile/check'), {
+      method: 'GET',
+      headers: buildAuthHeaders(settings, normalizedCode),
+    });
     if (!response.ok) {
       return {
         ok: false,
@@ -705,8 +469,7 @@ export async function checkRemoteProfile(
     return {
       ok: true,
       exists: Boolean(data.exists),
-      workoutsCount:
-        typeof data.workoutsCount === 'number' ? data.workoutsCount : 0,
+      workoutsCount: typeof data.workoutsCount === 'number' ? data.workoutsCount : 0,
       normalizedCode,
     };
   } catch (error) {
@@ -751,7 +514,9 @@ export async function switchSyncCode(
       workouts: current.workouts,
       customExercises: current.customExercises,
       templates: current.templates,
-      sleepEntries: current.sleepEntries,
+      sleepEntries: current.sleepEntries ?? [],
+      dailyCheckIns: current.dailyCheckIns ?? [],
+      ...(current.favorites ? { favorites: current.favorites } : {}),
       ...(current.focusGoal ? { focusGoal: current.focusGoal } : {}),
     };
     savePendingMutations(mergeQueue, storage);
@@ -759,15 +524,8 @@ export async function switchSyncCode(
     saveSyncCode(normalizedCode, storage);
   }
 
-  const result = await syncWithServer({
-    ...options,
-    syncCode: normalizedCode,
-  });
-
-  return {
-    ...result,
-    syncCode: normalizedCode,
-  };
+  const result = await syncWithServer({ ...options, syncCode: normalizedCode });
+  return { ...result, syncCode: normalizedCode };
 }
 
 export function createFreshProfile(

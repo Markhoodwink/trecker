@@ -1,15 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   SYNC_CODE_HEADER,
+  type DailyCheckIn,
+  type FavoriteExercisesState,
   type TrainingFocusGoal,
   type TreckerDatabaseSnapshot,
   type WorkoutSession,
 } from '../../shared/types';
 import {
+  PENDING_STORAGE_KEY,
+  SNAPSHOT_STORAGE_KEY,
   checkRemoteProfile,
   countPendingMutations,
   createFreshProfile,
   createInitialSnapshot,
+  enqueueFavorites,
   enqueueFocusGoal,
   enqueueMutation,
   generateSyncCode,
@@ -23,6 +28,7 @@ import {
   syncWithServer,
   type StorageLike,
 } from './syncClient';
+import { mergeFavoritesLww } from './syncMerge';
 
 function createMemoryStorage(): StorageLike {
   const map = new Map<string, string>();
@@ -308,5 +314,233 @@ describe('syncClient', () => {
     const fresh = createFreshProfile({ storage });
     expect(fresh.syncCode).not.toBe('TRK-BBBB-2222');
     expect(fresh.snapshot.workouts).toEqual([]);
+  });
+
+  it('выполняет LWW merge для dailyCheckIns и сохраняет tombstones (deletedAt)', () => {
+    const makeCheckIn = (
+      id: string,
+      date: string,
+      energyLevel: 1 | 2 | 3 | 4 | 5,
+      updatedAt: string,
+      deletedAt?: string,
+    ): DailyCheckIn => ({
+      id,
+      date,
+      energyLevel,
+      bodyFeel: 4,
+      sorenessLevel: 2,
+      soreMuscles: ['quads'],
+      updatedAt,
+      deletedAt,
+    });
+
+    const local: TreckerDatabaseSnapshot = {
+      ...createInitialSnapshot(),
+      dailyCheckIns: [
+        makeCheckIn('c1', '2026-12-26', 3, '2026-12-26T09:00:00.000Z'),
+        makeCheckIn(
+          'c2',
+          '2026-12-27',
+          4,
+          '2026-12-27T12:00:00.000Z',
+          '2026-12-27T12:00:00.000Z',
+        ),
+      ],
+    };
+
+    const remote: TreckerDatabaseSnapshot = {
+      ...createInitialSnapshot(),
+      dailyCheckIns: [
+        makeCheckIn('c1', '2026-12-26', 5, '2026-12-26T11:00:00.000Z'),
+        makeCheckIn('c2', '2026-12-27', 2, '2026-12-27T10:00:00.000Z'),
+      ],
+    };
+
+    const mergedOnce = mergeSnapshots(local, remote);
+    const mergedTwice = mergeSnapshots(mergedOnce, remote);
+    expect(mergedTwice).toEqual(mergedOnce);
+    expect(mergedOnce.dailyCheckIns?.find((c) => c.id === 'c1')?.energyLevel).toBe(5);
+    expect(mergedOnce.dailyCheckIns?.find((c) => c.id === 'c2')?.deletedAt).toBe(
+      '2026-12-27T12:00:00.000Z',
+    );
+  });
+
+  it('сливает favorites по LWW с дедупликацией и сохраняет правку в полёте при push', async () => {
+    const older: FavoriteExercisesState = {
+      ids: ['bench', ' squat ', 'bench', ''],
+      updatedAt: '2026-12-27T10:00:00.000Z',
+    };
+    const newer: FavoriteExercisesState = {
+      ids: [' deadlift ', 'deadlift', 'pullup', '   '],
+      updatedAt: '2026-12-27T11:00:00.000Z',
+    };
+
+    expect(mergeFavoritesLww(older, newer)).toEqual({
+      ids: ['deadlift', 'pullup'],
+      updatedAt: '2026-12-27T11:00:00.000Z',
+    });
+    expect(mergeFavoritesLww(older, undefined)).toEqual({
+      ids: ['bench', 'squat'],
+      updatedAt: '2026-12-27T10:00:00.000Z',
+    });
+
+    const storage = createMemoryStorage();
+    enqueueFavorites(older, storage);
+    expect(countPendingMutations(loadPendingMutations(storage))).toBe(1);
+
+    // Во время отправки пользователь меняет избранное на более новую версию
+    const fetchWithInFlightEdit = vi.fn(async () => {
+      enqueueFavorites(newer, storage);
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          applied: {
+            workouts: 0,
+            customExercises: 0,
+            templates: 0,
+            sleepEntries: 0,
+            favorites: 1,
+          },
+          snapshot: {
+            ...createInitialSnapshot(),
+            favorites: older,
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+
+    const res1 = await syncWithServer({
+      storage,
+      fetchImpl: fetchWithInFlightEdit as unknown as typeof fetch,
+      settings: { apiBaseUrl: 'http://localhost:3010', apiKey: '' },
+    });
+    expect(res1.ok).toBe(true);
+    expect(res1.pendingCount).toBe(1);
+    expect(loadPendingMutations(storage).favorites).toEqual({
+      ids: ['deadlift', 'pullup'],
+      updatedAt: '2026-12-27T11:00:00.000Z',
+    });
+
+    // Повторная отправка без новых правок полностью очищает очередь favorites
+    const fetchClean = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          ok: true,
+          applied: {
+            workouts: 0,
+            customExercises: 0,
+            templates: 0,
+            sleepEntries: 0,
+            favorites: 1,
+          },
+          snapshot: {
+            ...createInitialSnapshot(),
+            favorites: newer,
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    const res2 = await syncWithServer({
+      storage,
+      fetchImpl: fetchClean as unknown as typeof fetch,
+      settings: { apiBaseUrl: 'http://localhost:3010', apiKey: '' },
+    });
+    expect(res2.ok).toBe(true);
+    expect(res2.pendingCount).toBe(0);
+    expect(loadPendingMutations(storage).favorites).toBeUndefined();
+    expect(res2.snapshot.favorites).toEqual({
+      ids: ['deadlift', 'pullup'],
+      updatedAt: '2026-12-27T11:00:00.000Z',
+    });
+  });
+
+  it('сохраняет workout.feedback при merge и round-trip синхронизации', async () => {
+    const workoutWithFeedback: WorkoutSession = {
+      ...makeWorkout('wf-1', 'Тяжёлый низ', '2026-12-27T14:00:00.000Z'),
+      feedback: {
+        energyLevel: 4,
+        sessionFeel: 5,
+        bodyReadiness: 3,
+        painOrTightMuscles: ['hamstrings'],
+        note: 'Немного тянет бицепс бедра',
+        submittedAt: '2026-12-27T14:00:00.000Z',
+      },
+    };
+
+    const merged = mergeSnapshots(
+      { ...createInitialSnapshot(), workouts: [workoutWithFeedback] },
+      { ...createInitialSnapshot(), workouts: [makeWorkout('wf-1', 'Старая', '2026-12-27T13:00:00.000Z')] },
+    );
+    expect(merged.workouts[0]?.feedback).toEqual(workoutWithFeedback.feedback);
+
+    const storage = createMemoryStorage();
+    enqueueMutation('workouts', workoutWithFeedback, storage);
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const sent = JSON.parse(String(init?.body)) as { workouts: WorkoutSession[] };
+      expect(sent.workouts[0]?.feedback).toEqual(workoutWithFeedback.feedback);
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          applied: { workouts: 1, customExercises: 0, templates: 0, sleepEntries: 0 },
+          snapshot: { ...createInitialSnapshot(), workouts: sent.workouts },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+
+    const synced = await syncWithServer({
+      storage,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      settings: { apiBaseUrl: 'http://localhost:3010', apiKey: '' },
+    });
+    expect(synced.ok).toBe(true);
+    expect(loadLocalSnapshot(storage).workouts[0]?.feedback).toEqual(
+      workoutWithFeedback.feedback,
+    );
+  });
+
+  it('безопасно загружает legacy-снимок из localStorage с sleepEntries и без dailyCheckIns/favorites', () => {
+    const storage = createMemoryStorage();
+    storage.setItem(
+      SNAPSHOT_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        updatedAt: '2026-12-01T10:00:00.000Z',
+        workouts: [makeWorkout('old-1', 'Архивная', '2026-12-01T10:00:00.000Z')],
+        customExercises: [],
+        templates: [],
+        sleepEntries: [
+          {
+            id: 's1',
+            date: '2026-12-01',
+            durationMin: 430,
+            source: 'manual',
+            updatedAt: '2026-12-01T08:00:00.000Z',
+          },
+        ],
+      }),
+    );
+    storage.setItem(
+      PENDING_STORAGE_KEY,
+      JSON.stringify({
+        workouts: [],
+        customExercises: [],
+        templates: [],
+      }),
+    );
+
+    const snapshot = loadLocalSnapshot(storage);
+    expect(snapshot.workouts.map((w) => w.id)).toEqual(['old-1']);
+    expect(snapshot.sleepEntries).toHaveLength(1);
+    expect(snapshot.dailyCheckIns).toEqual([]);
+    expect(snapshot.favorites).toBeUndefined();
+
+    const pending = loadPendingMutations(storage);
+    expect(pending.sleepEntries).toEqual([]);
+    expect(pending.dailyCheckIns).toEqual([]);
+    expect(pending.favorites).toBeUndefined();
+    expect(countPendingMutations(pending)).toBe(0);
   });
 });

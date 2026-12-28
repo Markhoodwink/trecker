@@ -13,6 +13,7 @@ export const ALL_MUSCLE_GROUPS = [
 ] as const;
 
 export type MuscleGroup = (typeof ALL_MUSCLE_GROUPS)[number];
+export type MuscleGroupId = MuscleGroup;
 
 export const MUSCLE_LABELS_RU: Record<MuscleGroup, string> = {
   chest: 'Грудь',
@@ -226,6 +227,36 @@ export interface WorkoutExerciseLog {
   sets: WorkoutSet[];
 }
 
+export type WorkoutIntensity = 'light' | 'medium' | 'heavy';
+
+export type Rating1To5 = 1 | 2 | 3 | 4 | 5;
+
+export interface WorkoutFeedback {
+  energyLevel: Rating1To5;
+  sessionFeel: Rating1To5;
+  bodyReadiness: Rating1To5;
+  painOrTightMuscles?: MuscleGroup[];
+  note?: string;
+  submittedAt: string;
+}
+
+export interface DailyCheckIn {
+  id: string;
+  date: string;
+  energyLevel: Rating1To5;
+  bodyFeel: Rating1To5;
+  sorenessLevel: Rating1To5;
+  soreMuscles?: MuscleGroup[];
+  note?: string;
+  updatedAt: string;
+  deletedAt?: string;
+}
+
+export interface FavoriteExercisesState {
+  ids: string[];
+  updatedAt: string;
+}
+
 export interface WorkoutSession {
   id: string;
   title: string;
@@ -233,6 +264,7 @@ export interface WorkoutSession {
   startedAt: string;
   finishedAt: string;
   notes?: string;
+  feedback?: WorkoutFeedback;
   exercises: WorkoutExerciseLog[];
   updatedAt: string;
   deletedAt?: string;
@@ -264,6 +296,7 @@ export interface WorkoutTemplate {
   deletedAt?: string;
 }
 
+/** @deprecated Совместимость со старыми резервными копиями */
 export type SleepSource =
   | 'manual'
   | 'fitbit'
@@ -272,6 +305,7 @@ export type SleepSource =
   | 'csv'
   | 'json';
 
+/** @deprecated Совместимость со старыми резервными копиями */
 export interface SleepEntry {
   id: string;
   date: string;
@@ -344,6 +378,7 @@ export interface MuscleAnalysis {
   recentExercises: RecentMuscleExerciseSummary[];
 }
 
+/** @deprecated Совместимость со старыми резервными копиями */
 export interface SleepRecoverySummary {
   avgDurationMin: number | null;
   daysCounted: number;
@@ -380,7 +415,108 @@ export interface SmartOverviewSummary {
   workouts7d: number;
   workingSets7d: number;
   tonnage7dKg: number;
-  sleep: SleepRecoverySummary;
+  /** @deprecated Совместимость со старыми резервными копиями */
+  sleep?: SleepRecoverySummary;
+}
+
+export interface WorkoutIntensityResult {
+  intensity: WorkoutIntensity;
+  score: number;
+  labelRu: string;
+  workingSets: number;
+  nearFailureSets: number;
+  avgRir: number | null;
+  detailRu: string;
+}
+
+export interface CalendarDayWorkoutItem {
+  workout: WorkoutSession;
+  intensity: WorkoutIntensity;
+  intensityLabelRu: string;
+  workingSets: number;
+  tonnageKg: number;
+}
+
+export interface CalendarDaySummary {
+  dateKey: string;
+  dayNumber: number;
+  isCurrentMonth: boolean;
+  isToday: boolean;
+  workouts: CalendarDayWorkoutItem[];
+  dominantIntensity: 'none' | WorkoutIntensity;
+  workoutsCount: number;
+  totalWorkingSets: number;
+  totalTonnageKg: number;
+  checkIn: DailyCheckIn | null;
+}
+
+export interface CalendarMonthData {
+  year: number;
+  monthIndex: number;
+  monthLabelRu: string;
+  days: CalendarDaySummary[];
+  summary: {
+    workoutsCount: number;
+    lightCount: number;
+    mediumCount: number;
+    heavyCount: number;
+    totalSets: number;
+    totalTonnageKg: number;
+    checkInsCount: number;
+  };
+}
+
+export type BlockPhase =
+  | 'building_base'
+  | 'ramp_up'
+  | 'working_block'
+  | 'high_accumulation'
+  | 'deload_recommended';
+
+export interface WeeklyBlockPoint {
+  weekStartKey: string;
+  weekLabel: string;
+  workingSets: number;
+  weightedLoad: number;
+  workoutsCount: number;
+  intensity: 'none' | WorkoutIntensity;
+  avgEnergy: number | null;
+  avgBodyReadiness: number | null;
+}
+
+export interface MuscleCumulativeState {
+  muscle: MuscleGroup;
+  labelRu: string;
+  weeklySets4wAvg: number;
+  currentWeekSets: number;
+  acuteLoad: number;
+  chronicLoad: number;
+  acwr: number | null;
+  consecutiveMediumHeavyWeeks: number;
+  recentPainFlag: boolean;
+  recentSorenessFlag: boolean;
+  deloadRecommended: boolean;
+  cueRu: string;
+  cueTone: 'neutral' | 'positive' | 'caution' | 'deload';
+}
+
+export interface PeriodizationAnalysis {
+  phase: BlockPhase;
+  phaseLabelRu: string;
+  activeWeeksCount: number;
+  consecutiveHeavyWeeks: number;
+  acuteLoad: number;
+  chronicLoad: number;
+  acwr: number | null;
+  avgRecentEnergy: number | null;
+  avgRecentReadiness: number | null;
+  recentPainMuscles: MuscleGroup[];
+  deloadRecommended: boolean;
+  headlineRu: string;
+  rationaleRu: string;
+  deloadPlanRu: string | null;
+  weeklyPoints: WeeklyBlockPoint[];
+  muscles: MuscleCumulativeState[];
 }
 
 export const SYNC_CODE_HEADER = 'X-Sync-Code';
@@ -414,7 +550,10 @@ export interface TreckerDatabaseSnapshot {
   workouts: WorkoutSession[];
   customExercises: CustomExercise[];
   templates: WorkoutTemplate[];
-  sleepEntries: SleepEntry[];
+  /** @deprecated Совместимость со старыми резервными копиями */
+  sleepEntries?: SleepEntry[];
+  dailyCheckIns?: DailyCheckIn[];
+  favorites?: FavoriteExercisesState;
   focusGoal?: TrainingFocusGoal;
 }
 
@@ -422,7 +561,10 @@ export interface SyncPushPayload {
   workouts?: WorkoutSession[];
   customExercises?: CustomExercise[];
   templates?: WorkoutTemplate[];
+  /** @deprecated Совместимость со старыми резервными копиями */
   sleepEntries?: SleepEntry[];
+  dailyCheckIns?: DailyCheckIn[];
+  favorites?: FavoriteExercisesState;
   focusGoal?: TrainingFocusGoal;
 }
 
@@ -433,6 +575,8 @@ export interface SyncPushResponse {
     customExercises: number;
     templates: number;
     sleepEntries: number;
+    dailyCheckIns?: number;
+    favorites?: number;
     focusGoal?: number;
   };
   snapshot: TreckerDatabaseSnapshot;
@@ -460,7 +604,10 @@ export interface PendingMutations {
   workouts: WorkoutSession[];
   customExercises: CustomExercise[];
   templates: WorkoutTemplate[];
-  sleepEntries: SleepEntry[];
+  /** @deprecated Совместимость со старыми резервными копиями */
+  sleepEntries?: SleepEntry[];
+  dailyCheckIns: DailyCheckIn[];
+  favorites?: FavoriteExercisesState;
   focusGoal?: TrainingFocusGoal;
 }
 

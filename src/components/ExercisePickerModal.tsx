@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronRight, Plus, Search, X } from 'lucide-react';
+import { ChevronRight, Plus, Search, Star, X } from 'lucide-react';
 import {
   EXERCISE_INPUT_MODE_LABELS_RU,
   MUSCLE_LABELS_RU,
@@ -14,12 +14,16 @@ import {
 import { ExerciseIllustration } from './ExerciseIllustration';
 import { HorizontalChipBar } from './HorizontalChipBar';
 
+type PickerFilter = MuscleFilterValue | 'favorites';
+
 export interface ExercisePickerModalProps {
   isOpen: boolean;
   exercises: ExerciseDefinition[];
   onClose: () => void;
   onSelect: (exercise: ExerciseDefinition) => void;
   onCreateCustomExercise?: () => void;
+  favoriteExerciseIds?: string[];
+  onToggleFavorite?: (exerciseId: string) => void;
 }
 
 export function ExercisePickerModal({
@@ -28,9 +32,21 @@ export function ExercisePickerModal({
   onClose,
   onSelect,
   onCreateCustomExercise,
+  favoriteExerciseIds,
+  onToggleFavorite,
 }: ExercisePickerModalProps) {
   const [query, setQuery] = useState('');
-  const [selectedMuscle, setSelectedMuscle] = useState<MuscleFilterValue>('all');
+  const [selectedMuscle, setSelectedMuscle] = useState<PickerFilter>('all');
+
+  const favoriteSet = useMemo(
+    () => new Set(favoriteExerciseIds ?? []),
+    [favoriteExerciseIds],
+  );
+
+  const favoriteCount = useMemo(
+    () => exercises.filter((ex) => !ex.deletedAt && favoriteSet.has(ex.id)).length,
+    [exercises, favoriteSet],
+  );
 
   useEffect(() => {
     if (!isOpen) return;
@@ -56,7 +72,11 @@ export function ExercisePickerModal({
     const list = exercises.filter((ex) => {
       if (ex.deletedAt) return false;
 
-      if (!matchesMuscleFilter(ex, selectedMuscle)) return false;
+      if (selectedMuscle === 'favorites') {
+        if (!favoriteSet.has(ex.id)) return false;
+      } else if (!matchesMuscleFilter(ex, selectedMuscle)) {
+        return false;
+      }
 
       if (!trimmed) return true;
 
@@ -73,6 +93,10 @@ export function ExercisePickerModal({
       );
     });
 
+    if (selectedMuscle === 'favorites') {
+      return [...list].sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    }
+
     if (selectedMuscle !== 'all') {
       return [...list].sort((a, b) => {
         const aPrimary = isPrimaryMuscleFilterMatch(a, selectedMuscle) ? 0 : 1;
@@ -83,7 +107,20 @@ export function ExercisePickerModal({
     }
 
     return list;
-  }, [exercises, query, selectedMuscle]);
+  }, [exercises, query, selectedMuscle, favoriteSet]);
+
+  const { favoriteItems, otherItems } = useMemo(() => {
+    if (selectedMuscle === 'favorites') {
+      return { favoriteItems: filteredExercises, otherItems: [] as ExerciseDefinition[] };
+    }
+    const favs: ExerciseDefinition[] = [];
+    const others: ExerciseDefinition[] = [];
+    for (const ex of filteredExercises) {
+      if (favoriteSet.has(ex.id)) favs.push(ex);
+      else others.push(ex);
+    }
+    return { favoriteItems: favs, otherItems: others };
+  }, [filteredExercises, selectedMuscle, favoriteSet]);
 
   if (!isOpen) return null;
 
@@ -174,9 +211,9 @@ export function ExercisePickerModal({
             role="tablist"
             ariaLabel="Фильтр по группам мышц"
           >
-            {MUSCLE_FILTER_OPTIONS.map((option) => {
+            {MUSCLE_FILTER_OPTIONS.flatMap((option) => {
               const active = selectedMuscle === option.value;
-              return (
+              const chip = (
                 <button
                   key={option.value}
                   type="button"
@@ -192,6 +229,27 @@ export function ExercisePickerModal({
                   {option.label}
                 </button>
               );
+              if (option.value === 'all') {
+                const favActive = selectedMuscle === 'favorites';
+                const favChip = (
+                  <button
+                    key="favorites"
+                    type="button"
+                    role="tab"
+                    aria-selected={favActive}
+                    onClick={() => setSelectedMuscle('favorites')}
+                    className={`h-8 shrink-0 whitespace-nowrap rounded-full border px-3.5 text-xs font-medium transition-colors tabular-nums ${
+                      favActive
+                        ? 'border-[#EF4444]/60 bg-[#D94646] text-[#F4F4F5]'
+                        : 'border-[#282832] bg-[#16161C] text-[#A1A1AA] hover:text-[#F4F4F5]'
+                    }`}
+                  >
+                    {favoriteCount > 0 ? `Избранное (${favoriteCount})` : 'Избранное'}
+                  </button>
+                );
+                return [chip, favChip];
+              }
+              return [chip];
             })}
           </HorizontalChipBar>
         </div>
@@ -200,12 +258,20 @@ export function ExercisePickerModal({
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
           {filteredExercises.length === 0 ? (
             <div className="card-elevated rounded-2xl px-4 py-8 text-center">
-              <p className="text-sm font-medium text-[#F4F4F5]">
-                Ничего не найдено
-              </p>
-              <p className="mt-1 text-xs text-[#A1A1AA]">
-                Попробуй изменить запрос или выбрать другую группу мышц.
-              </p>
+              {selectedMuscle === 'favorites' ? (
+                <p className="text-sm text-[#A1A1AA] leading-relaxed">
+                  Пока нет избранных упражнений — нажми на звёздочку рядом с нужным
+                </p>
+              ) : (
+                <>
+                  <p className="text-sm font-medium text-[#F4F4F5]">
+                    Ничего не найдено
+                  </p>
+                  <p className="mt-1 text-xs text-[#A1A1AA]">
+                    Попробуй изменить запрос или выбрать другую группу мышц.
+                  </p>
+                </>
+              )}
               <button
                 type="button"
                 onClick={handleResetFilters}
@@ -214,62 +280,122 @@ export function ExercisePickerModal({
                 Сбросить фильтры
               </button>
             </div>
-          ) : (
-            <div className="space-y-2">
-              {filteredExercises.map((exercise) => {
-                const primaryLabels = exercise.primaryMuscles
-                  .map((m) => MUSCLE_LABELS_RU[m])
-                  .join(', ');
-                const modeLabel =
-                  EXERCISE_INPUT_MODE_LABELS_RU[exercise.inputMode];
-                const showModeLabel =
-                  exercise.equipmentLabel.trim().toLowerCase() !==
-                  modeLabel.trim().toLowerCase();
+          ) : (() => {
+            const showSections =
+              selectedMuscle !== 'favorites' &&
+              favoriteItems.length > 0 &&
+              otherItems.length > 0;
 
-                return (
-                  <button
-                    key={exercise.id}
-                    type="button"
-                    onClick={() => handleSelect(exercise)}
-                    className="list-card-virtual card-elevated flex min-h-[84px] w-full items-center gap-3 rounded-2xl p-2.5 text-left transition-colors hover:border-[#3F3F46]"
-                  >
-                    <ExerciseIllustration
-                      pose={exercise.pose}
-                      exerciseId={exercise.id}
-                      imageUrl={exercise.imageUrl}
-                      primaryMuscles={exercise.primaryMuscles}
-                      secondaryMuscles={exercise.secondaryMuscles}
-                      size="lg"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-[15px] font-medium leading-snug text-[#F4F4F5]">
-                          {exercise.name}
+            const renderExerciseRow = (exercise: ExerciseDefinition) => {
+              const primaryLabels = exercise.primaryMuscles
+                .map((m) => MUSCLE_LABELS_RU[m])
+                .join(', ');
+              const modeLabel =
+                EXERCISE_INPUT_MODE_LABELS_RU[exercise.inputMode];
+              const showModeLabel =
+                exercise.equipmentLabel.trim().toLowerCase() !==
+                modeLabel.trim().toLowerCase();
+              const isFavorite = favoriteSet.has(exercise.id);
+
+              return (
+                <div
+                  key={exercise.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => handleSelect(exercise)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSelect(exercise);
+                    }
+                  }}
+                  className="list-card-virtual card-elevated flex min-h-[84px] w-full cursor-pointer items-center gap-3 rounded-2xl p-2.5 text-left transition-colors hover:border-[#3F3F46]"
+                >
+                  <ExerciseIllustration
+                    pose={exercise.pose}
+                    exerciseId={exercise.id}
+                    imageUrl={exercise.imageUrl}
+                    primaryMuscles={exercise.primaryMuscles}
+                    secondaryMuscles={exercise.secondaryMuscles}
+                    size="lg"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-[15px] font-medium leading-snug text-[#F4F4F5]">
+                        {exercise.name}
+                      </span>
+                      {exercise.isCustom && (
+                        <span className="shrink-0 rounded-md border border-[#3F3F46] bg-[#1B1B21] px-1.5 py-0.5 text-[11px] font-medium text-[#D4D4D8]">
+                          Своё
                         </span>
-                        {exercise.isCustom && (
-                          <span className="shrink-0 rounded-md border border-[#3F3F46] bg-[#1B1B21] px-1.5 py-0.5 text-[11px] font-medium text-[#D4D4D8]">
-                            Своё
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-0.5 text-xs text-[#D4D4D8]">
-                        {primaryLabels}
-                      </p>
-                      <p className="mt-0.5 text-xs text-[#A1A1AA]">
-                        {showModeLabel
-                          ? `${exercise.equipmentLabel} · ${modeLabel}`
-                          : exercise.equipmentLabel}
-                      </p>
+                      )}
                     </div>
+                    <p className="mt-0.5 text-xs text-[#D4D4D8]">
+                      {primaryLabels}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[#A1A1AA]">
+                      {showModeLabel
+                        ? `${exercise.equipmentLabel} · ${modeLabel}`
+                        : exercise.equipmentLabel}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center">
+                    {onToggleFavorite && (
+                      <button
+                        type="button"
+                        aria-pressed={isFavorite}
+                        aria-label={isFavorite ? 'Убрать из избранного' : 'В избранное'}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleFavorite(exercise.id);
+                        }}
+                        className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl transition-colors ${
+                          isFavorite ? 'text-[#F59E0B]' : 'text-[#71717A] hover:text-[#D4D4D8]'
+                        }`}
+                      >
+                        <Star
+                          className="h-4 w-4"
+                          strokeWidth={1.75}
+                          fill={isFavorite ? '#F59E0B' : 'none'}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    )}
                     <ChevronRight
                       className="h-4 w-4 shrink-0 text-[#A1A1AA]"
                       strokeWidth={1.75}
                     />
-                  </button>
-                );
-              })}
-            </div>
-          )}
+                  </div>
+                </div>
+              );
+            };
+
+            if (showSections) {
+              return (
+                <div className="space-y-3">
+                  <div className="space-y-2">
+                    <div className="px-1 text-[11px] font-semibold uppercase tracking-wide text-[#A1A1AA]">
+                      Избранное
+                    </div>
+                    {favoriteItems.map(renderExerciseRow)}
+                  </div>
+                  <div className="space-y-2">
+                    <div className="px-1 text-[11px] font-semibold uppercase tracking-wide text-[#A1A1AA]">
+                      Остальные
+                    </div>
+                    {otherItems.map(renderExerciseRow)}
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <div className="space-y-2">
+                {favoriteItems.map(renderExerciseRow)}
+                {otherItems.map(renderExerciseRow)}
+              </div>
+            );
+          })()}
         </div>
 
         {/* Подвал: создание своего упражнения */}

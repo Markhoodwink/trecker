@@ -1,12 +1,18 @@
-import type {
-  CustomExercise,
-  SleepEntry,
-  SyncPushPayload,
-  SyncPushResponse,
-  TrainingFocusGoal,
-  TreckerDatabaseSnapshot,
-  WorkoutSession,
-  WorkoutTemplate,
+import {
+  ALL_MUSCLE_GROUPS,
+  type CustomExercise,
+  type DailyCheckIn,
+  type FavoriteExercisesState,
+  type MuscleGroup,
+  type Rating1To5,
+  type SleepEntry,
+  type SyncPushPayload,
+  type SyncPushResponse,
+  type TrainingFocusGoal,
+  type TreckerDatabaseSnapshot,
+  type WorkoutFeedback,
+  type WorkoutSession,
+  type WorkoutTemplate,
 } from '../shared/types.js';
 
 interface LwwEntity {
@@ -20,9 +26,176 @@ const COLLECTION_LABELS_RU = {
   customExercises: 'пользовательские упражнения',
   templates: 'шаблоны',
   sleepEntries: 'записи сна',
+  dailyCheckIns: 'отметки самочувствия',
 } as const;
 
 type CollectionKey = keyof typeof COLLECTION_LABELS_RU;
+
+const VALID_MUSCLE_SET = new Set<string>(ALL_MUSCLE_GROUPS);
+
+function clampRating1To5(val: unknown): Rating1To5 | null {
+  if (typeof val !== 'number' || !Number.isFinite(val)) {
+    return null;
+  }
+  const rounded = Math.round(val);
+  if (rounded < 1) {
+    return 1;
+  }
+  if (rounded > 5) {
+    return 5;
+  }
+  return rounded as Rating1To5;
+}
+
+function sanitizeMuscleList(raw: unknown): MuscleGroup[] | undefined {
+  if (!Array.isArray(raw)) {
+    return undefined;
+  }
+  const unique = new Set<MuscleGroup>();
+  for (const item of raw) {
+    if (typeof item === 'string' && VALID_MUSCLE_SET.has(item)) {
+      unique.add(item as MuscleGroup);
+    }
+  }
+  return unique.size > 0 ? Array.from(unique) : undefined;
+}
+
+export function sanitizeWorkoutFeedback(
+  raw: unknown,
+  fallbackSubmittedAt: string,
+): WorkoutFeedback | null | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (!isPlainObject(raw)) {
+    return null;
+  }
+
+  const energyLevel = clampRating1To5(raw.energyLevel);
+  const sessionFeel = clampRating1To5(raw.sessionFeel);
+  const bodyReadiness = clampRating1To5(raw.bodyReadiness);
+  if (energyLevel === null || sessionFeel === null || bodyReadiness === null) {
+    return null;
+  }
+
+  const painOrTightMuscles = sanitizeMuscleList(raw.painOrTightMuscles);
+  const trimmedNote = typeof raw.note === 'string' ? raw.note.trim() : '';
+  const submittedAt =
+    typeof raw.submittedAt === 'string' && raw.submittedAt.trim().length > 0
+      ? raw.submittedAt.trim()
+      : fallbackSubmittedAt;
+
+  const result: WorkoutFeedback = {
+    energyLevel,
+    sessionFeel,
+    bodyReadiness,
+    submittedAt,
+  };
+  if (painOrTightMuscles) {
+    result.painOrTightMuscles = painOrTightMuscles;
+  }
+  if (trimmedNote.length > 0) {
+    result.note = trimmedNote;
+  }
+  return result;
+}
+
+export function sanitizeWorkout(workout: WorkoutSession): WorkoutSession {
+  if (workout.feedback === undefined) {
+    return workout;
+  }
+  const fallbackSubmittedAt =
+    typeof workout.finishedAt === 'string' && workout.finishedAt.trim().length > 0
+      ? workout.finishedAt
+      : workout.updatedAt;
+  const sanitized = sanitizeWorkoutFeedback(workout.feedback, fallbackSubmittedAt);
+  if (!sanitized) {
+    const { feedback: _ignored, ...rest } = workout;
+    return rest;
+  }
+  return {
+    ...workout,
+    feedback: sanitized,
+  };
+}
+
+export function sanitizeDailyCheckIn(raw: unknown): DailyCheckIn | null {
+  if (!isPlainObject(raw)) {
+    return null;
+  }
+  if (typeof raw.id !== 'string' || raw.id.trim().length === 0) {
+    return null;
+  }
+  if (typeof raw.updatedAt !== 'string' || raw.updatedAt.trim().length === 0) {
+    return null;
+  }
+  if (typeof raw.date !== 'string' || raw.date.trim().length === 0) {
+    return null;
+  }
+  if (
+    'deletedAt' in raw &&
+    raw.deletedAt !== undefined &&
+    typeof raw.deletedAt !== 'string'
+  ) {
+    return null;
+  }
+
+  const energyLevel = clampRating1To5(raw.energyLevel);
+  const bodyFeel = clampRating1To5(raw.bodyFeel);
+  const sorenessLevel = clampRating1To5(raw.sorenessLevel);
+  if (energyLevel === null || bodyFeel === null || sorenessLevel === null) {
+    return null;
+  }
+
+  const soreMuscles = sanitizeMuscleList(raw.soreMuscles);
+  const trimmedNote = typeof raw.note === 'string' ? raw.note.trim() : '';
+
+  const result: DailyCheckIn = {
+    id: raw.id.trim(),
+    date: raw.date.trim(),
+    energyLevel,
+    bodyFeel,
+    sorenessLevel,
+    updatedAt: raw.updatedAt.trim(),
+  };
+  if (soreMuscles) {
+    result.soreMuscles = soreMuscles;
+  }
+  if (trimmedNote.length > 0) {
+    result.note = trimmedNote;
+  }
+  if (typeof raw.deletedAt === 'string') {
+    result.deletedAt = raw.deletedAt;
+  }
+  return result;
+}
+
+export function sanitizeFavorites(raw: unknown): FavoriteExercisesState | null {
+  if (!isPlainObject(raw)) {
+    return null;
+  }
+  if (!Array.isArray(raw.ids)) {
+    return null;
+  }
+  if (typeof raw.updatedAt !== 'string' || raw.updatedAt.trim().length === 0) {
+    return null;
+  }
+
+  const uniqueIds = new Set<string>();
+  for (const item of raw.ids) {
+    if (typeof item === 'string') {
+      const trimmed = item.trim();
+      if (trimmed.length > 0) {
+        uniqueIds.add(trimmed);
+      }
+    }
+  }
+
+  return {
+    ids: Array.from(uniqueIds),
+    updatedAt: raw.updatedAt.trim(),
+  };
+}
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -127,17 +300,34 @@ export function isValidSnapshot(raw: unknown): raw is TreckerDatabaseSnapshot {
     return false;
   }
 
-  const keys: CollectionKey[] = [
+  const requiredKeys: CollectionKey[] = [
     'workouts',
     'customExercises',
     'templates',
-    'sleepEntries',
   ];
 
-  for (const key of keys) {
+  for (const key of requiredKeys) {
     if (!validateCollection(raw[key], key).ok) {
       return false;
     }
+  }
+
+  if (
+    raw.sleepEntries !== undefined &&
+    !validateCollection(raw.sleepEntries, 'sleepEntries').ok
+  ) {
+    return false;
+  }
+
+  if (
+    raw.dailyCheckIns !== undefined &&
+    !validateCollection(raw.dailyCheckIns, 'dailyCheckIns').ok
+  ) {
+    return false;
+  }
+
+  if (raw.favorites !== undefined && sanitizeFavorites(raw.favorites) === null) {
+    return false;
   }
 
   if (raw.focusGoal !== undefined && !isValidFocusGoal(raw.focusGoal)) {
@@ -164,7 +354,30 @@ export function validateSyncPayload(
     if (!check.ok) {
       return check;
     }
-    payload.workouts = raw.workouts as WorkoutSession[];
+    const sanitizedWorkouts: WorkoutSession[] = [];
+    for (let index = 0; index < (raw.workouts as unknown[]).length; index += 1) {
+      const workout = (raw.workouts as WorkoutSession[])[index];
+      if (workout.feedback !== undefined) {
+        const fallbackSubmittedAt =
+          typeof workout.finishedAt === 'string' && workout.finishedAt.trim().length > 0
+            ? workout.finishedAt
+            : workout.updatedAt;
+        const feedback = sanitizeWorkoutFeedback(workout.feedback, fallbackSubmittedAt);
+        if (feedback === null) {
+          return {
+            ok: false,
+            error: `Отзыв о тренировке №${index + 1} заполнен некорректно.`,
+          };
+        }
+        sanitizedWorkouts.push({
+          ...workout,
+          feedback,
+        });
+      } else {
+        sanitizedWorkouts.push(workout);
+      }
+    }
+    payload.workouts = sanitizedWorkouts;
   }
 
   if (raw.customExercises !== undefined) {
@@ -189,6 +402,36 @@ export function validateSyncPayload(
       return check;
     }
     payload.sleepEntries = raw.sleepEntries as SleepEntry[];
+  }
+
+  if (raw.dailyCheckIns !== undefined) {
+    const check = validateCollection(raw.dailyCheckIns, 'dailyCheckIns');
+    if (!check.ok) {
+      return check;
+    }
+    const sanitizedCheckIns: DailyCheckIn[] = [];
+    for (let index = 0; index < (raw.dailyCheckIns as unknown[]).length; index += 1) {
+      const sanitized = sanitizeDailyCheckIn((raw.dailyCheckIns as unknown[])[index]);
+      if (!sanitized) {
+        return {
+          ok: false,
+          error: `Отметка самочувствия №${index + 1} заполнена некорректно.`,
+        };
+      }
+      sanitizedCheckIns.push(sanitized);
+    }
+    payload.dailyCheckIns = sanitizedCheckIns;
+  }
+
+  if (raw.favorites !== undefined) {
+    const sanitizedFavorites = sanitizeFavorites(raw.favorites);
+    if (!sanitizedFavorites) {
+      return {
+        ok: false,
+        error: 'Поле избранных упражнений (favorites) заполнено некорректно.',
+      };
+    }
+    payload.favorites = sanitizedFavorites;
   }
 
   if (raw.focusGoal !== undefined) {
@@ -270,15 +513,20 @@ export function mergeDatabaseWithPayload(
   current: TreckerDatabaseSnapshot,
   payload: SyncPushPayload,
 ): { next: TreckerDatabaseSnapshot; applied: SyncPushResponse['applied'] } {
-  const workoutsRes = mergeCollectionLww(current.workouts, payload.workouts ?? []);
+  const incomingWorkouts = (payload.workouts ?? []).map(sanitizeWorkout);
+  const workoutsRes = mergeCollectionLww(current.workouts, incomingWorkouts);
   const customExercisesRes = mergeCollectionLww(
     current.customExercises,
     payload.customExercises ?? [],
   );
   const templatesRes = mergeCollectionLww(current.templates, payload.templates ?? []);
   const sleepEntriesRes = mergeCollectionLww(
-    current.sleepEntries,
+    current.sleepEntries ?? [],
     payload.sleepEntries ?? [],
+  );
+  const dailyCheckInsRes = mergeCollectionLww(
+    current.dailyCheckIns ?? [],
+    payload.dailyCheckIns ?? [],
   );
 
   let mergedFocusGoal = current.focusGoal;
@@ -294,12 +542,29 @@ export function mergeDatabaseWithPayload(
     }
   }
 
+  let mergedFavorites = current.favorites;
+  let favoritesApplied = 0;
+
+  if (payload.favorites) {
+    if (
+      !current.favorites ||
+      isIncomingStrictlyNewer(current.favorites.updatedAt, payload.favorites.updatedAt)
+    ) {
+      mergedFavorites = payload.favorites;
+      favoritesApplied = 1;
+    }
+  }
+
   const applied: SyncPushResponse['applied'] = {
     workouts: workoutsRes.appliedCount,
     customExercises: customExercisesRes.appliedCount,
     templates: templatesRes.appliedCount,
     sleepEntries: sleepEntriesRes.appliedCount,
-    ...(payload.focusGoal ? { focusGoal: focusGoalApplied } : {}),
+    ...(payload.dailyCheckIns !== undefined
+      ? { dailyCheckIns: dailyCheckInsRes.appliedCount }
+      : {}),
+    ...(payload.favorites !== undefined ? { favorites: favoritesApplied } : {}),
+    ...(payload.focusGoal !== undefined ? { focusGoal: focusGoalApplied } : {}),
   };
 
   const totalApplied =
@@ -307,6 +572,8 @@ export function mergeDatabaseWithPayload(
     applied.customExercises +
     applied.templates +
     applied.sleepEntries +
+    dailyCheckInsRes.appliedCount +
+    favoritesApplied +
     focusGoalApplied;
 
   const next: TreckerDatabaseSnapshot = {
@@ -316,6 +583,8 @@ export function mergeDatabaseWithPayload(
     customExercises: customExercisesRes.merged,
     templates: templatesRes.merged,
     sleepEntries: sleepEntriesRes.merged,
+    dailyCheckIns: dailyCheckInsRes.merged,
+    ...(mergedFavorites ? { favorites: mergedFavorites } : {}),
     ...(mergedFocusGoal ? { focusGoal: mergedFocusGoal } : {}),
   };
 

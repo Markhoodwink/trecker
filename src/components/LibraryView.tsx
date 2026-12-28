@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Info, Pencil, Play, Plus, RefreshCw, Search, Trash2, Upload, X } from 'lucide-react';
+import { Download, Info, Pencil, Play, Plus, RefreshCw, Search, Star, Trash2, Upload, X } from 'lucide-react';
 import {
   EXERCISE_INPUT_MODE_LABELS_RU,
   MUSCLE_LABELS_RU,
@@ -33,6 +33,8 @@ export interface LibraryViewProps {
   customExercises: CustomExercise[];
   templates: WorkoutTemplate[];
   workouts: WorkoutSession[];
+  favoriteExerciseIds: string[];
+  onToggleFavorite: (exerciseId: string) => void;
   syncCode: string;
   syncSettings: SyncSettings;
   syncState: SyncRuntimeState;
@@ -55,6 +57,7 @@ export interface LibraryViewProps {
 }
 
 type LibraryTab = 'exercises' | 'templates' | 'settings';
+type LibraryFilter = MuscleFilterValue | 'favorites';
 
 const SYNC_STATUS_LABELS: Record<SyncRuntimeState['status'], string> = {
   idle: 'Ожидание',
@@ -74,9 +77,11 @@ function isEntityArray(value: unknown): boolean {
 
 function validateSnapshot(raw: unknown): TreckerDatabaseSnapshot | null {
   if (!isRecord(raw) || typeof raw.version !== 'number' || typeof raw.updatedAt !== 'string') return null;
-  if (!isEntityArray(raw.workouts) || !isEntityArray(raw.customExercises) || !isEntityArray(raw.templates) || !isEntityArray(raw.sleepEntries)) {
+  if (!isEntityArray(raw.workouts) || !isEntityArray(raw.customExercises) || !isEntityArray(raw.templates)) {
     return null;
   }
+  if (raw.sleepEntries !== undefined && !isEntityArray(raw.sleepEntries)) return null;
+  if (raw.dailyCheckIns !== undefined && !isEntityArray(raw.dailyCheckIns)) return null;
   return raw as unknown as TreckerDatabaseSnapshot;
 }
 
@@ -116,6 +121,8 @@ export function LibraryView({
   customExercises,
   templates,
   workouts,
+  favoriteExerciseIds,
+  onToggleFavorite,
   syncCode,
   syncSettings,
   syncState,
@@ -135,7 +142,7 @@ export function LibraryView({
 }: LibraryViewProps) {
   const [activeTab, setActiveTab] = useState<LibraryTab>('exercises');
   const [searchQuery, setSearchQuery] = useState('');
-  const [muscleFilter, setMuscleFilter] = useState<MuscleFilterValue>('all');
+  const [muscleFilter, setMuscleFilter] = useState<LibraryFilter>('all');
   const [customModalOpen, setCustomModalOpen] = useState(false);
   const [editingExercise, setEditingExercise] = useState<CustomExercise | null>(null);
   const [confirmDeleteExId, setConfirmDeleteExId] = useState<string | null>(null);
@@ -157,13 +164,22 @@ export function LibraryView({
 
   const exerciseMap = useMemo(() => new Map(allExercises.map((ex) => [ex.id, ex])), [allExercises]);
   const customExerciseMap = useMemo(() => new Map(customExercises.map((ex) => [ex.id, ex])), [customExercises]);
+  const favoriteSet = useMemo(() => new Set(favoriteExerciseIds), [favoriteExerciseIds]);
+  const favoriteCount = useMemo(
+    () => allExercises.filter((ex) => !ex.deletedAt && favoriteSet.has(ex.id)).length,
+    [allExercises, favoriteSet],
+  );
 
   const filteredExercises = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return allExercises
       .filter((ex) => {
         if (ex.deletedAt) return false;
-        if (!matchesMuscleFilter(ex, muscleFilter)) return false;
+        if (muscleFilter === 'favorites') {
+          if (!favoriteSet.has(ex.id)) return false;
+        } else if (!matchesMuscleFilter(ex, muscleFilter)) {
+          return false;
+        }
         if (!q) return true;
         return (
           ex.name.toLowerCase().includes(q) ||
@@ -172,7 +188,7 @@ export function LibraryView({
         );
       })
       .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
-  }, [allExercises, searchQuery, muscleFilter]);
+  }, [allExercises, searchQuery, muscleFilter, favoriteSet]);
 
   const activeTemplates = useMemo(() => templates.filter((t) => !t.deletedAt), [templates]);
 
@@ -253,33 +269,57 @@ export function LibraryView({
           </div>
 
           <HorizontalChipBar ariaLabel="Фильтр по группам мышц">
-            {MUSCLE_FILTER_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={muscleFilter === option.value}
-                onClick={() => setMuscleFilter(option.value)}
-                className={`h-8 px-3.5 rounded-full text-xs font-medium shrink-0 whitespace-nowrap border transition-colors ${
-                  muscleFilter === option.value
-                    ? 'bg-[#D94646] text-[#F4F4F5] border-[#EF4444]/60'
-                    : 'bg-[#16161C] border-[#282832] text-[#A1A1AA] hover:text-[#F4F4F5]'
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
+            {MUSCLE_FILTER_OPTIONS.flatMap((option) => {
+              const chip = (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={muscleFilter === option.value}
+                  onClick={() => setMuscleFilter(option.value)}
+                  className={`h-8 px-3.5 rounded-full text-xs font-medium shrink-0 whitespace-nowrap border transition-colors ${
+                    muscleFilter === option.value
+                      ? 'bg-[#D94646] text-[#F4F4F5] border-[#EF4444]/60'
+                      : 'bg-[#16161C] border-[#282832] text-[#A1A1AA] hover:text-[#F4F4F5]'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+              if (option.value === 'all') {
+                const favChip = (
+                  <button
+                    key="favorites"
+                    type="button"
+                    aria-pressed={muscleFilter === 'favorites'}
+                    onClick={() => setMuscleFilter('favorites')}
+                    className={`h-8 px-3.5 rounded-full text-xs font-medium shrink-0 whitespace-nowrap border transition-colors tabular-nums ${
+                      muscleFilter === 'favorites'
+                        ? 'bg-[#D94646] text-[#F4F4F5] border-[#EF4444]/60'
+                        : 'bg-[#16161C] border-[#282832] text-[#A1A1AA] hover:text-[#F4F4F5]'
+                    }`}
+                  >
+                    {favoriteCount > 0 ? `Избранное (${favoriteCount})` : 'Избранное'}
+                  </button>
+                );
+                return [chip, favChip];
+              }
+              return [chip];
+            })}
           </HorizontalChipBar>
 
           <div className="text-xs text-[#A1A1AA] tabular-nums px-1">Найдено: {filteredExercises.length}</div>
 
           {filteredExercises.length === 0 ? (
             <div className="card-elevated rounded-2xl p-6 text-center text-sm text-[#A1A1AA]">
-              Упражнения не найдены. Попробуй изменить запрос или фильтр.
+              {muscleFilter === 'favorites'
+                ? 'Пока нет избранных упражнений — нажми на звёздочку рядом с нужным'
+                : 'Упражнения не найдены. Попробуй изменить запрос или фильтр.'}
             </div>
           ) : (
             <div className="space-y-2.5">
               {filteredExercises.map((ex) => {
                 const isCustom = Boolean(ex.isCustom);
+                const isFavorite = favoriteSet.has(ex.id);
                 const isConfirmDelete = confirmDeleteExId === ex.id;
                 const customObj = isCustom ? customExerciseMap.get(ex.id) : null;
                 const modeLabel = EXERCISE_INPUT_MODE_LABELS_RU[ex.inputMode];
@@ -334,30 +374,53 @@ export function LibraryView({
                           )}
                         </div>
                       </div>
-                      {isCustom && !isConfirmDelete && (
+                      {!isConfirmDelete && (
                         <div className="flex items-center gap-1 shrink-0 -mr-0.5">
                           <button
                             type="button"
-                            aria-label="Изменить упражнение"
+                            aria-pressed={isFavorite}
+                            aria-label={isFavorite ? 'Убрать из избранного' : 'В избранное'}
                             onClick={(e) => {
                               e.stopPropagation();
-                              if (customObj) { setEditingExercise(customObj); setCustomModalOpen(true); }
+                              onToggleFavorite(ex.id);
                             }}
-                            className="btn-tactile-secondary min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#D4D4D8]"
+                            className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl transition-colors ${
+                              isFavorite ? 'text-[#F59E0B]' : 'text-[#71717A] hover:text-[#D4D4D8]'
+                            }`}
                           >
-                            <Pencil size={16} strokeWidth={1.75} aria-hidden="true" />
+                            <Star
+                              size={18}
+                              strokeWidth={1.75}
+                              fill={isFavorite ? '#F59E0B' : 'none'}
+                              aria-hidden="true"
+                            />
                           </button>
-                          <button
-                            type="button"
-                            aria-label="Удалить упражнение"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setConfirmDeleteExId(ex.id);
-                            }}
-                            className="btn-tactile-secondary min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#A1A1AA] hover:text-[#EF4444]"
-                          >
-                            <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
-                          </button>
+                          {isCustom && (
+                            <>
+                              <button
+                                type="button"
+                                aria-label="Изменить упражнение"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (customObj) { setEditingExercise(customObj); setCustomModalOpen(true); }
+                                }}
+                                className="btn-tactile-secondary min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#D4D4D8]"
+                              >
+                                <Pencil size={16} strokeWidth={1.75} aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="Удалить упражнение"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setConfirmDeleteExId(ex.id);
+                                }}
+                                className="btn-tactile-secondary min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#A1A1AA] hover:text-[#EF4444]"
+                              >
+                                <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
+                              </button>
+                            </>
+                          )}
                         </div>
                       )}
                     </div>
@@ -573,7 +636,10 @@ export function LibraryView({
               <div className="card-inset rounded-xl p-3 space-y-2.5">
                 <div className="text-xs font-medium text-[#F4F4F5]">Файл проверен. Как импортировать?</div>
                 <div className="text-[11px] text-[#A1A1AA] tabular-nums">
-                  Тренировок: {pendingImport.workouts.length} · Своих упражнений: {pendingImport.customExercises.length} · Шаблонов: {pendingImport.templates.length} · Записей сна: {pendingImport.sleepEntries.length}
+                  Тренировок: {pendingImport.workouts.length} · Своих упражнений: {pendingImport.customExercises.length} · Шаблонов: {pendingImport.templates.length}
+                  {pendingImport.dailyCheckIns && pendingImport.dailyCheckIns.length > 0
+                    ? ` · Самочувствие: ${pendingImport.dailyCheckIns.length}`
+                    : ''}
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -630,7 +696,13 @@ export function LibraryView({
         </div>
       )}
 
-      <ExerciseDetailModal exercise={selectedExerciseDetail} workouts={workouts} onClose={() => setSelectedExerciseDetail(null)} />
+      <ExerciseDetailModal
+        exercise={selectedExerciseDetail}
+        workouts={workouts}
+        onClose={() => setSelectedExerciseDetail(null)}
+        isFavorite={selectedExerciseDetail ? favoriteSet.has(selectedExerciseDetail.id) : false}
+        onToggleFavorite={onToggleFavorite}
+      />
       <CustomExerciseModal isOpen={customModalOpen} editingExercise={editingExercise} onClose={() => setCustomModalOpen(false)} onSave={onSaveCustomExercise} />
       <TemplateEditorModal isOpen={tplModalOpen} editingTemplate={editingTemplate} allExercises={allExercises} onClose={() => setTplModalOpen(false)} onSave={onSaveTemplate} />
 

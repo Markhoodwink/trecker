@@ -1,12 +1,14 @@
 import { useId, useMemo, useState } from 'react';
-import { Dumbbell, Plus, Target, Zap } from 'lucide-react';
+import { Activity, Dumbbell, Plus, Target, Zap } from 'lucide-react';
 import {
   MUSCLE_LABELS_RU,
+  type BlockPhase,
+  type DailyCheckIn,
   type DailyWorkingSetsPoint,
   type ExerciseDefinition,
   type FocusTargetId,
   type MuscleGroup,
-  type SleepEntry,
+  type PeriodizationAnalysis,
   type SmartOverviewSummary,
   type TrainingFocusGoal,
   type WeeklyOverviewMetrics,
@@ -19,13 +21,12 @@ import {
   getFocusProgress,
   isMuscleInFocus,
 } from '../lib/focusGoal';
-import { formatDurationMinRu, formatTonnageKg } from '../lib/format';
+import { formatTonnageKg, getTodayDateKey } from '../lib/format';
 import { BodyMap } from './BodyMap';
 import { FocusGoalModal } from './FocusGoalModal';
 import { HorizontalChipBar } from './HorizontalChipBar';
 import { MuscleDetailSheet } from './MuscleDetailSheet';
 import { MuscleStatusList } from './MuscleStatusList';
-import { SleepModal } from './SleepModal';
 
 export interface OverviewViewProps {
   overview: SmartOverviewSummary;
@@ -33,19 +34,42 @@ export interface OverviewViewProps {
   templates: WorkoutTemplate[];
   allExercises: ExerciseDefinition[];
   workouts: WorkoutSession[];
-  sleepEntries: SleepEntry[];
+  dailyCheckIns: DailyCheckIn[];
+  periodization: PeriodizationAnalysis;
   focusGoal?: TrainingFocusGoal;
   hasActiveDraft: boolean;
   onStartFromTemplate: (template: WorkoutTemplate) => void;
   onStartEmptyWorkout: () => void;
   onResumeWorkout: () => void;
   onOpenWorkouts?: () => void;
-  onSaveSleepEntries: (entries: SleepEntry[]) => void;
-  onDeleteSleepEntry: (id: string) => void;
+  onOpenDailyCheckIn: (dateKey?: string) => void;
+  onOpenPeriodization: () => void;
   onUpdateFocusGoal: (goal: TrainingFocusGoal) => void;
 }
 
-const SLEEP_TARGET_MIN = 480;
+const PHASE_BADGE_STYLES: Record<BlockPhase, string> = {
+  deload_recommended: 'bg-[#7F1D1D]/25 border-[#991B1B]/80 text-[#EF4444]',
+  high_accumulation: 'bg-[#78350F]/25 border-[#B45309]/70 text-[#F59E0B]',
+  working_block: 'bg-[#14532D]/25 border-[#166534]/70 text-[#4ADE80]',
+  ramp_up: 'bg-[#14532D]/25 border-[#166534]/70 text-[#4ADE80]',
+  building_base: 'bg-[#1F1F27] border-[#2C2C36] text-[#A1A1AA]',
+};
+
+function formatMusclesCountRu(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return `${count} мышца`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return `${count} мышцы`;
+  }
+  return `${count} мышц`;
+}
+
+function getCheckInDotColor(checkIn: DailyCheckIn): string {
+  if (checkIn.sorenessLevel >= 4 || checkIn.bodyFeel <= 2) return '#EF4444';
+  if (checkIn.sorenessLevel === 3 || checkIn.energyLevel <= 2) return '#F59E0B';
+  return '#4ADE80';
+}
 
 function formatCompactTonnage(kg: number): string {
   if (!Number.isFinite(kg) || kg <= 0) return '0 кг';
@@ -247,21 +271,30 @@ export function OverviewView({
   templates,
   allExercises,
   workouts,
-  sleepEntries,
+  dailyCheckIns,
+  periodization,
   focusGoal,
   hasActiveDraft,
   onStartFromTemplate,
   onStartEmptyWorkout,
   onResumeWorkout,
   onOpenWorkouts,
-  onSaveSleepEntries,
-  onDeleteSleepEntry,
+  onOpenDailyCheckIn,
+  onOpenPeriodization,
   onUpdateFocusGoal,
 }: OverviewViewProps) {
   const [selectedMuscle, setSelectedMuscle] = useState<MuscleGroup | null>(null);
-  const [isSleepOpen, setIsSleepOpen] = useState<boolean>(false);
   const [isFocusModalOpen, setIsFocusModalOpen] = useState<boolean>(false);
   const [preselectedFocusTarget, setPreselectedFocusTarget] = useState<FocusTargetId | null>(null);
+
+  const todayKey = getTodayDateKey();
+  const todayCheckIn = useMemo(
+    () =>
+      dailyCheckIns.find(
+        (entry) => !entry.deletedAt && entry.date === todayKey,
+      ) ?? null,
+    [dailyCheckIns, todayKey],
+  );
 
   const focusProgress = useMemo(
     () => getFocusProgress(focusGoal, workouts, allExercises),
@@ -278,15 +311,14 @@ export function OverviewView({
     [templates],
   );
 
-  const sleepSeries = useMemo(() => {
-    const active = sleepEntries
-      .filter((entry) => !entry.deletedAt && entry.durationMin > 0)
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .slice(-7);
-    return active.map((entry) => entry.durationMin);
-  }, [sleepEntries]);
-
   const selectedAnalysis = selectedMuscle ? overview.muscles[selectedMuscle] : null;
+  const selectedCumulative = useMemo(
+    () =>
+      selectedMuscle
+        ? (periodization.muscles.find((item) => item.muscle === selectedMuscle) ?? null)
+        : null,
+    [periodization.muscles, selectedMuscle],
+  );
   const recommendedTemplates = useMemo(
     () =>
       selectedMuscle
@@ -294,35 +326,6 @@ export function OverviewView({
         : [],
     [selectedMuscle, activeTemplates, allExercises],
   );
-  const hasSleepData = overview.sleep.avgDurationMin !== null;
-  const avgSleepMin = overview.sleep.avgDurationMin ?? 0;
-  const latestSleepMin = overview.sleep.latestEntry?.durationMin ?? avgSleepMin;
-  const sleepRecoveryPct = hasSleepData
-    ? (overview.sleep.latestEntry?.score ??
-      Math.min(100, Math.max(0, Math.round((avgSleepMin / SLEEP_TARGET_MIN) * 100))))
-    : null;
-
-  const sleepStatusMeta = useMemo(() => {
-    if (sleepRecoveryPct === null) {
-      return { text: 'Добавь данные сна', color: '#A1A1AA' };
-    }
-    if (sleepRecoveryPct >= 80) {
-      return {
-        text: `${sleepRecoveryPct}% · Отличное восстановление`,
-        color: '#4ADE80',
-      };
-    }
-    if (sleepRecoveryPct >= 65) {
-      return {
-        text: `${sleepRecoveryPct}% · Нормальное восстановление`,
-        color: '#D4D4D8',
-      };
-    }
-    return {
-      text: `${sleepRecoveryPct}% · Нужен отдых`,
-      color: sleepRecoveryPct < 50 ? '#EF4444' : '#F59E0B',
-    };
-  }, [sleepRecoveryPct]);
 
   return (
     <div className="space-y-3.5 w-full max-w-full">
@@ -481,6 +484,38 @@ export function OverviewView({
         )}
       </section>
 
+      {/* Цикл и накопление */}
+      <section className="card-elevated rounded-2xl px-3.5 py-3 flex items-center justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Activity
+              size={15}
+              strokeWidth={1.85}
+              className="text-[#A1A1AA] shrink-0"
+              aria-hidden="true"
+            />
+            <span className="text-xs font-medium text-[#A1A1AA]">
+              Цикл и накопление
+            </span>
+            <span
+              className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-medium whitespace-nowrap ${PHASE_BADGE_STYLES[periodization.phase]}`}
+            >
+              {periodization.phaseLabelRu}
+            </span>
+          </div>
+          <p className="text-xs text-[#D4D4D8] leading-snug line-clamp-2">
+            {periodization.headlineRu}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenPeriodization}
+          className="btn-tactile-secondary min-h-[44px] px-3 rounded-xl text-xs font-semibold shrink-0 whitespace-nowrap focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F4F4F5]"
+        >
+          Анализ
+        </button>
+      </section>
+
       {/* Интерактивная 3D-карта тела */}
       <BodyMap
         muscles={overview.muscles}
@@ -534,34 +569,39 @@ export function OverviewView({
         )}
       </section>
 
-      {/* Компактная карточка «Сон и восстановление» по макету */}
+      {/* Компактная карточка «Самочувствие сегодня» */}
       <button
         type="button"
-        onClick={() => setIsSleepOpen(true)}
-        className="card-elevated hover:bg-[#191920] active:bg-[#1D1D25] rounded-2xl px-4 py-3.5 w-full min-h-[72px] text-left flex items-center justify-between gap-4 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F4F4F5]"
+        onClick={() => onOpenDailyCheckIn(todayKey)}
+        className="card-elevated hover:bg-[#191920] active:bg-[#1D1D25] rounded-2xl px-3.5 py-3 w-full min-h-[64px] text-left flex items-center justify-between gap-3 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F4F4F5]"
       >
         <div className="min-w-0 flex-1 space-y-1">
-          <div className="text-[15px] font-semibold text-[#F4F4F5] leading-snug truncate">
-            Сон и восстановление
+          <div className="flex items-center gap-2 min-w-0">
+            {todayCheckIn && (
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: getCheckInDotColor(todayCheckIn) }}
+                aria-hidden="true"
+              />
+            )}
+            <span className="text-sm font-semibold text-[#F4F4F5] truncate">
+              Самочувствие сегодня
+            </span>
           </div>
-          <div
-            className="text-xs font-medium tabular-nums truncate"
-            style={{ color: sleepStatusMeta.color }}
-          >
-            {sleepStatusMeta.text}
+          <div className="text-xs text-[#A1A1AA] tabular-nums truncate">
+            {todayCheckIn
+              ? `Силы ${todayCheckIn.energyLevel}/5 · Тело ${todayCheckIn.bodyFeel}/5 · Забитость ${todayCheckIn.sorenessLevel}/5${
+                  todayCheckIn.soreMuscles && todayCheckIn.soreMuscles.length > 0
+                    ? ` · ${formatMusclesCountRu(todayCheckIn.soreMuscles.length)}`
+                    : ''
+                }`
+              : 'Отметь силы и ощущения тела'}
           </div>
         </div>
 
-        <div className="w-[82px] shrink-0 flex flex-col items-end gap-1">
-          <AreaSparkline
-            values={sleepSeries.length >= 2 ? sleepSeries : [0, 0]}
-            heightClass="h-6"
-            strokeWidth={1.8}
-          />
-          <span className="text-[11px] font-medium text-[#E4E4E7] tabular-nums whitespace-nowrap">
-            {hasSleepData ? formatDurationMinRu(latestSleepMin) : 'Нет данных'}
-          </span>
-        </div>
+        <span className="shrink-0 inline-flex items-center justify-center min-h-[36px] px-3 rounded-xl bg-[#1E1E26] border border-[#2A2A34] text-xs font-semibold text-[#F4F4F5] whitespace-nowrap">
+          {todayCheckIn ? 'Изменить' : 'Отметить'}
+        </span>
       </button>
 
       {/* Быстрый старт тренировки */}
@@ -609,6 +649,7 @@ export function OverviewView({
       {/* Модальные окна */}
       <MuscleDetailSheet
         analysis={selectedAnalysis}
+        cumulative={selectedCumulative}
         recommendedTemplates={recommendedTemplates}
         isInFocus={selectedMuscle ? isMuscleInFocus(selectedMuscle, focusGoal) : false}
         onSetFocusMuscle={(muscle) => {
@@ -639,13 +680,6 @@ export function OverviewView({
           setIsFocusModalOpen(false);
           setPreselectedFocusTarget(null);
         }}
-      />
-      <SleepModal
-        isOpen={isSleepOpen}
-        sleepEntries={sleepEntries}
-        onClose={() => setIsSleepOpen(false)}
-        onSaveEntries={onSaveSleepEntries}
-        onDeleteEntry={onDeleteSleepEntry}
       />
     </div>
   );

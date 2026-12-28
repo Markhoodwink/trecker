@@ -325,7 +325,7 @@ jobs:
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
             gh release upload "${GITHUB_REF_NAME}" "$APK_FILE" --clobber
           else
-            RELEASE_NOTES="Трекер ${GITHUB_REF_NAME}: релизная подписанная сборка Android APK. Цель периода на мышцы, изолированная синхронизация по коду профиля и нативная доработка интерфейса."
+            RELEASE_NOTES="Трекер ${GITHUB_REF_NAME}: релизная подписанная сборка Android APK. Календарь интенсивности, накопительный анализатор за 8 недель, опрос после тренировки и самочувствие дня, избранные упражнения и точная калибровка 3D-карты тела."
             gh release create "${GITHUB_REF_NAME}" "$APK_FILE" \
               --title "Трекер ${GITHUB_REF_NAME}" \
               --notes "${RELEASE_NOTES}"

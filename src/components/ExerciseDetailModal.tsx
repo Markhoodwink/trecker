@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { Calendar, Trophy, X } from 'lucide-react';
+import { Calendar, Star, Trophy, X } from 'lucide-react';
 import {
   EXERCISE_INPUT_MODE_LABELS_RU,
   MUSCLE_LABELS_RU,
@@ -19,6 +19,8 @@ export interface ExerciseDetailModalProps {
   exercise: ExerciseDefinition | null;
   workouts: WorkoutSession[];
   onClose: () => void;
+  isFavorite?: boolean;
+  onToggleFavorite?: (exerciseId: string) => void;
 }
 
 function ProgressSparkline({
@@ -120,6 +122,8 @@ export function ExerciseDetailModal({
   exercise,
   workouts,
   onClose,
+  isFavorite = false,
+  onToggleFavorite,
 }: ExerciseDetailModalProps) {
   useEffect(() => {
     if (!exercise) return;
@@ -177,14 +181,37 @@ export function ExerciseDetailModal({
             </h2>
             <p className="mt-0.5 text-xs text-[#A1A1AA]">Техника и личная статистика</p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Закрыть"
-            className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#1B1B21] transition-colors shrink-0"
-          >
-            <X size={20} strokeWidth={1.75} aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {onToggleFavorite && (
+              <button
+                type="button"
+                aria-pressed={isFavorite}
+                aria-label={isFavorite ? 'Убрать из избранного' : 'В избранное'}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleFavorite(exercise.id);
+                }}
+                className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-[#1B1B21] transition-colors shrink-0 ${
+                  isFavorite ? 'text-[#F59E0B]' : 'text-[#71717A] hover:text-[#D4D4D8]'
+                }`}
+              >
+                <Star
+                  size={20}
+                  strokeWidth={1.75}
+                  fill={isFavorite ? '#F59E0B' : 'none'}
+                  aria-hidden="true"
+                />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Закрыть"
+              className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-[#A1A1AA] hover:text-[#F4F4F5] hover:bg-[#1B1B21] transition-colors shrink-0"
+            >
+              <X size={20} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-4 safe-bottom">

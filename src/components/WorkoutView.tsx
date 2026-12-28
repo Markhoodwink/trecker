@@ -16,6 +16,8 @@ import {
   type MuscleGroup,
   type TrainingFocusGoal,
   type WorkoutExerciseLog,
+  type WorkoutIntensity,
+  type WorkoutIntensityResult,
   type WorkoutSession,
   type WorkoutSet,
   type WorkoutTemplate,
@@ -29,6 +31,7 @@ import {
 } from '../lib/analytics';
 import { rankTemplatesWithFocus } from '../lib/focusGoal';
 import { formatDateRu, formatTonnageKg, generateId } from '../lib/format';
+import { classifyWorkoutIntensity } from '../lib/periodization';
 import { ExerciseDetailModal } from './ExerciseDetailModal';
 import { ExercisePickerModal } from './ExercisePickerModal';
 import { TemplateMusclePreview } from './TemplateMusclePreview';
@@ -47,15 +50,26 @@ export interface WorkoutViewProps {
   muscles?: Record<MuscleGroup, MuscleAnalysis>;
   onCreateCustomExercise?: () => void;
   onOpenOverview?: () => void;
+  favoriteExerciseIds?: string[];
+  onToggleFavorite?: (exerciseId: string) => void;
+  onOpenFeedbackForWorkout?: (workoutId: string) => void;
 }
 
 interface CompletedWorkoutSummary {
+  workoutId: string;
   title: string;
   workingSets: number;
   tonnageKg: number;
   muscles: MuscleGroup[];
   personalRecords: WorkoutPersonalRecordItem[];
+  intensity: WorkoutIntensityResult;
 }
+
+const INTENSITY_BADGE_CLASSES: Record<WorkoutIntensity, string> = {
+  light: 'border-[#4ADE80]/35 bg-[#4ADE80]/10 text-[#4ADE80]',
+  medium: 'border-[#F59E0B]/35 bg-[#F59E0B]/10 text-[#F59E0B]',
+  heavy: 'border-[#EF4444]/35 bg-[#EF4444]/10 text-[#EF4444]',
+};
 
 const CARD = 'card-elevated rounded-2xl p-4';
 const CHIP = 'rounded-lg border border-[#26262E] bg-[#1B1B21] px-2.5 py-1 text-xs';
@@ -157,6 +171,9 @@ export function WorkoutView({
   muscles,
   onCreateCustomExercise,
   onOpenOverview,
+  favoriteExerciseIds,
+  onToggleFavorite,
+  onOpenFeedbackForWorkout,
 }: WorkoutViewProps) {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [isNotesOpen, setIsNotesOpen] = useState(false);
@@ -333,7 +350,7 @@ export function WorkoutView({
       allExercises,
     );
 
-    onFinishWorkout({
+    const session: WorkoutSession = {
       id: activeDraft.id,
       title,
       ...(activeDraft.templateId ? { templateId: activeDraft.templateId } : {}),
@@ -342,8 +359,17 @@ export function WorkoutView({
       ...(notes ? { notes } : {}),
       exercises,
       updatedAt: nowIso,
+    };
+    const intensity = classifyWorkoutIntensity(session, allExercises, workouts);
+
+    onFinishWorkout(session);
+    setLastCompletedSummary({
+      workoutId: session.id,
+      title,
+      ...summary,
+      personalRecords,
+      intensity,
     });
-    setLastCompletedSummary({ title, ...summary, personalRecords });
     resetLocalPanels();
     onChangeDraft(null);
   };
@@ -386,6 +412,11 @@ export function WorkoutView({
                   {lastCompletedSummary.title}
                 </h2>
               </div>
+              <span
+                className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-semibold ${INTENSITY_BADGE_CLASSES[lastCompletedSummary.intensity.intensity]}`}
+              >
+                {lastCompletedSummary.intensity.labelRu}
+              </span>
             </div>
             <StatsStrip
               workingSets={lastCompletedSummary.workingSets}
@@ -424,7 +455,16 @@ export function WorkoutView({
                 </div>
               </div>
             )}
-            <div className="flex flex-col gap-2 pt-1 sm:flex-row">
+            <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap">
+              {onOpenFeedbackForWorkout && (
+                <button
+                  type="button"
+                  onClick={() => onOpenFeedbackForWorkout(lastCompletedSummary.workoutId)}
+                  className={`${SECONDARY_BTN} flex-1`}
+                >
+                  Оценить ощущения
+                </button>
+              )}
               {onOpenOverview && (
                 <button
                   type="button"
@@ -756,12 +796,16 @@ export function WorkoutView({
         onClose={() => setIsPickerOpen(false)}
         onSelect={handleAddExercise}
         onCreateCustomExercise={onCreateCustomExercise}
+        favoriteExerciseIds={favoriteExerciseIds}
+        onToggleFavorite={onToggleFavorite}
       />
 
       <ExerciseDetailModal
         exercise={detailExercise}
         workouts={workouts}
         onClose={() => setDetailExercise(null)}
+        isFavorite={detailExercise ? Boolean(favoriteExerciseIds?.includes(detailExercise.id)) : false}
+        onToggleFavorite={onToggleFavorite}
       />
     </div>
   );

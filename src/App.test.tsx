@@ -46,10 +46,14 @@ describe('App shell', () => {
     expect(bodyText).toContain('Спереди');
     expect(bodyText).toContain('Сзади');
     expect(bodyText).toContain('Восстанавливается');
-    expect(bodyText).toContain('Сон и восстановление');
+    expect(bodyText).not.toMatch(/сон и восстановление/i);
+    expect(bodyText).toContain('Самочувствие сегодня');
+    expect(bodyText).toContain('Цикл и накопление');
 
-    // Реальная 3D-карта тела подключена
+    // Реальная 3D-карта тела подключена и имеет <clipPath> без SVG-размытий
     expect(container.querySelector('img[src="/body-map-base.png"]')).not.toBeNull();
+    expect(container.querySelector('clipPath')).not.toBeNull();
+    expect(container.querySelector('feGaussianBlur')).toBeNull();
 
     // Не показываем фейковые серии, XP или цифры из макета при пустом журнале
     expect(bodyText).not.toMatch(/нед\. подряд/i);
@@ -523,6 +527,287 @@ describe('App shell', () => {
     expect(
       container.querySelector('[data-testid="active-sync-code"]')?.textContent?.trim(),
     ).toBe('TRK-NEWW-2233');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('ежедневное самочувствие сохраняется через модалку и отображается на Обзоре', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    const checkInCard = Array.from(container.querySelectorAll('button')).find((btn) =>
+      btn.textContent?.includes('Самочувствие сегодня'),
+    ) as HTMLButtonElement;
+    expect(checkInCard).toBeDefined();
+
+    await act(async () => {
+      checkInCard.click();
+    });
+
+    const dialog = container.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.textContent).toContain('Силы сегодня');
+
+    const saveBtn = Array.from(dialog?.querySelectorAll('button') ?? []).find(
+      (btn) => btn.textContent?.trim() === 'Сохранить',
+    ) as HTMLButtonElement;
+    expect(saveBtn).toBeDefined();
+
+    await act(async () => {
+      saveBtn.click();
+    });
+
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.textContent).toContain('Силы 3/5');
+    expect(container.textContent).toContain('Изменить');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('История открывается на месячном календаре, показывает день с тренировкой и переходит в Анализ', async () => {
+    const now = new Date();
+    const seededIso = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      10,
+      0,
+      0,
+    ).toISOString();
+
+    window.localStorage.setItem(
+      'trecker.snapshot.v1',
+      JSON.stringify({
+        version: 1,
+        updatedAt: seededIso,
+        workouts: [
+          {
+            id: 'w-cal-1',
+            title: 'Силовой низ',
+            startedAt: seededIso,
+            finishedAt: seededIso,
+            updatedAt: seededIso,
+            feedback: {
+              energyLevel: 4,
+              sessionFeel: 4,
+              bodyReadiness: 3,
+              note: 'Шло уверенно',
+              submittedAt: seededIso,
+            },
+            exercises: [
+              {
+                id: 'ex-cal-1',
+                exerciseId: 'barbell-back-squat',
+                sets: [
+                  {
+                    id: 's-1',
+                    weightKg: 100,
+                    reps: 8,
+                    rir: 1,
+                    isWarmup: false,
+                    completed: true,
+                  },
+                  {
+                    id: 's-2',
+                    weightKg: 100,
+                    reps: 8,
+                    rir: 1,
+                    isWarmup: false,
+                    completed: true,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        customExercises: [],
+        templates: [],
+        dailyCheckIns: [],
+      }),
+    );
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    // Переходим с Обзора прямо в Анализ через карточку «Цикл и накопление»
+    const analysisJumpBtn = Array.from(container.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === 'Анализ',
+    ) as HTMLButtonElement;
+    expect(analysisJumpBtn).toBeDefined();
+
+    await act(async () => {
+      analysisJumpBtn.click();
+    });
+
+    expect(container.textContent).toContain('Нагрузка по неделям');
+    expect(container.textContent).toContain('Прогресс по упражнению');
+
+    // Переключаемся на вкладку «Календарь» (и проверяем, что тренировка видна в выбранном дне)
+    const calendarBtn = Array.from(container.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === 'Календарь',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      calendarBtn.click();
+    });
+
+    expect(container.textContent).toContain('Силовой низ');
+    expect(container.textContent).toContain('Шло уверенно');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('завершение тренировки открывает опрос ощущений с кнопками Сохранить и Пропустить', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    const workoutTab = Array.from(
+      container.querySelectorAll('nav[aria-label="Основная навигация"] button'),
+    ).find((btn) => btn.textContent?.trim() === 'Тренировка') as HTMLButtonElement;
+    await act(async () => {
+      workoutTab.click();
+    });
+
+    const startBtn = Array.from(container.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === 'Начать',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      startBtn.click();
+    });
+
+    const completeSetBtn = container.querySelector(
+      'button[aria-label="Отметить подход выполненным"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      completeSetBtn.click();
+    });
+
+    const finishBtn = Array.from(container.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === 'Завершить тренировку',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      finishBtn.click();
+    });
+
+    const dialog = container.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.textContent).toContain('Как прошла');
+    expect(dialog?.textContent).toContain('Сохранить');
+    expect(dialog?.textContent).toContain('Пропустить');
+
+    const skipBtn = Array.from(dialog?.querySelectorAll('button') ?? []).find(
+      (btn) => btn.textContent?.trim() === 'Пропустить',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      skipBtn.click();
+    });
+
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.textContent).toContain('Тренировка сохранена');
+    expect(container.textContent).toContain('Оценить ощущения');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('избранное упражнение закрепляется наверху выбора и фильтруется по чипу «Избранное»', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(<App />);
+    });
+
+    // Открываем Базу и добавляем последнее упражнение (через поиск) в избранное
+    const libraryTab = Array.from(
+      container.querySelectorAll('nav[aria-label="Основная навигация"] button'),
+    ).find((btn) => btn.textContent?.trim() === 'База') as HTMLButtonElement;
+    await act(async () => {
+      libraryTab.click();
+    });
+
+    const searchInput = container.querySelector(
+      'input[placeholder="Поиск по базе"]',
+    ) as HTMLInputElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        'value',
+      )?.set;
+      setter?.call(searchInput, 'Ягодичный мост');
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    const starBtn = container.querySelector(
+      'button[aria-label="В избранное"]',
+    ) as HTMLButtonElement;
+    expect(starBtn).toBeDefined();
+    await act(async () => {
+      starBtn.click();
+    });
+
+    // Открываем пустую тренировку и ExercisePickerModal
+    const workoutTab = Array.from(
+      container.querySelectorAll('nav[aria-label="Основная навигация"] button'),
+    ).find((btn) => btn.textContent?.trim() === 'Тренировка') as HTMLButtonElement;
+    await act(async () => {
+      workoutTab.click();
+    });
+
+    const emptyWorkoutBtn = Array.from(container.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.includes('Пустая тренировка'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      emptyWorkoutBtn.click();
+    });
+
+    const addExBtn = Array.from(container.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.includes('Добавить упражнение'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      addExBtn.click();
+    });
+
+    const pickerDialog = container.querySelector('[role="dialog"]');
+    expect(pickerDialog).not.toBeNull();
+    expect(pickerDialog?.textContent).toContain('Избранное (1)');
+    expect(pickerDialog?.textContent).toContain('Остальные');
+
+    const favTab = Array.from(
+      pickerDialog?.querySelectorAll('button[role="tab"]') ?? [],
+    ).find((btn) => btn.textContent?.includes('Избранное')) as HTMLButtonElement;
+    await act(async () => {
+      favTab.click();
+    });
+
+    expect(pickerDialog?.textContent).toContain('Ягодичный мост');
+    expect(pickerDialog?.textContent).not.toContain('Жим штанги лёжа');
 
     await act(async () => {
       root.unmount();

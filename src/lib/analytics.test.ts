@@ -21,7 +21,6 @@ import {
 import { BUILT_IN_TEMPLATES } from '../data/templates';
 import {
   calculateE1RmKg,
-  computeSleepRecoverySummary,
   computeSmartOverview,
   getExerciseLastSession,
   getExercisePersonalBests,
@@ -373,39 +372,44 @@ describe('Аналитика тренировок и восстановлени�
     );
   });
 
-  it('недосып < 390 мин применяет коэффициент 0.85 и замедляет спад усталости', () => {
-    const workout = makeWorkout('w-sleep', 36, [
+  it('затухание усталости зависит только от нагрузки, RIR и времени без влияния сна', () => {
+    const recentWorkout = makeWorkout('w-recent', 12, [
       {
-        id: 'ls',
+        id: 'ls-r',
         exerciseId: 'barbell-bench-press',
         sets: [
-          { id: 's1', weightKg: 90, reps: 8, rir: 1, isWarmup: false, completed: true },
-          { id: 's2', weightKg: 90, reps: 8, rir: 1, isWarmup: false, completed: true },
-          { id: 's3', weightKg: 90, reps: 8, rir: 1, isWarmup: false, completed: true },
-          { id: 's4', weightKg: 90, reps: 8, rir: 1, isWarmup: false, completed: true },
+          { id: 'r1', weightKg: 90, reps: 8, rir: 1, isWarmup: false, completed: true },
+          { id: 'r2', weightKg: 90, reps: 8, rir: 1, isWarmup: false, completed: true },
+          { id: 'r3', weightKg: 90, reps: 8, rir: 1, isWarmup: false, completed: true },
+          { id: 'r4', weightKg: 90, reps: 8, rir: 1, isWarmup: false, completed: true },
         ],
       },
     ]);
+    const olderWorkout = makeWorkout('w-old', 48, recentWorkout.exercises);
 
-    const lowSleep: SleepEntry[] = [
-      { id: 'sl1', date: '2026-12-27', durationMin: 330, source: 'manual', updatedAt: NOW.toISOString() },
-      { id: 'sl2', date: '2026-12-26', durationMin: 360, source: 'manual', updatedAt: NOW.toISOString() },
+    const legacyLowSleep: SleepEntry[] = [
+      { id: 'sl1', date: '2026-12-27', durationMin: 300, source: 'manual', updatedAt: NOW.toISOString() },
+      { id: 'sl2', date: '2026-12-26', durationMin: 320, source: 'manual', updatedAt: NOW.toISOString() },
     ];
-    const goodSleep: SleepEntry[] = [
-      { id: 'sg1', date: '2026-12-27', durationMin: 480, source: 'manual', updatedAt: NOW.toISOString() },
+    const legacyGoodSleep: SleepEntry[] = [
+      { id: 'sg1', date: '2026-12-27', durationMin: 540, source: 'manual', updatedAt: NOW.toISOString() },
     ];
 
-    const summaryLow = computeSleepRecoverySummary(lowSleep, NOW);
-    expect(summaryLow.isSleepLow).toBe(true);
-    expect(summaryLow.recoveryMultiplier).toBe(0.85);
+    const overviewNoSleep = computeSmartOverview([recentWorkout], BUILT_IN_EXERCISES, NOW);
+    const overviewLow = computeSmartOverview([recentWorkout], BUILT_IN_EXERCISES, legacyLowSleep, NOW);
+    const overviewGood = computeSmartOverview([recentWorkout], BUILT_IN_EXERCISES, legacyGoodSleep, NOW);
+    const overviewOlder = computeSmartOverview([olderWorkout], BUILT_IN_EXERCISES, NOW);
 
-    const overviewLow = computeSmartOverview([workout], BUILT_IN_EXERCISES, lowSleep, NOW);
-    const overviewGood = computeSmartOverview([workout], BUILT_IN_EXERCISES, goodSleep, NOW);
-
-    expect(overviewLow.muscles.chest.sleepPenaltyApplied).toBe(true);
+    expect(overviewLow.sleep).toBeUndefined();
+    expect(overviewNoSleep.sleep).toBeUndefined();
+    expect(overviewLow.muscles.chest.sleepPenaltyApplied).toBe(false);
     expect(overviewGood.muscles.chest.sleepPenaltyApplied).toBe(false);
-    expect(overviewLow.muscles.chest.fatigueScore).toBeGreaterThan(
-      overviewGood.muscles.chest.fatigueScore,
+    expect(overviewNoSleep.muscles.chest.sleepPenaltyApplied).toBe(false);
+    expect(overviewLow.muscles.chest.fatigueScore).toBe(overviewNoSleep.muscles.chest.fatigueScore);
+    expect(overviewGood.muscles.chest.fatigueScore).toBe(overviewNoSleep.muscles.chest.fatigueScore);
+    expect(overviewLow.headlineRu).not.toContain('недосып');
+    expect(overviewNoSleep.muscles.chest.fatigueScore).toBeGreaterThan(
+      overviewOlder.muscles.chest.fatigueScore,
     );
   });
 

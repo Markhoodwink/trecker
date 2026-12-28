@@ -12,6 +12,7 @@ import express, {
 } from 'express';
 import {
   SYNC_CODE_HEADER,
+  type DailyCheckIn,
   type HealthResponse,
   type ProfileCheckResponse,
   type SyncPushResponse,
@@ -24,6 +25,9 @@ import {
 import {
   isValidSnapshot,
   mergeDatabaseWithPayload,
+  sanitizeDailyCheckIn,
+  sanitizeFavorites,
+  sanitizeWorkout,
   validateSyncPayload,
 } from './sync.js';
 
@@ -56,7 +60,7 @@ function readPackageVersion(): string {
   } catch {
     // Используем значение по умолчанию
   }
-  return '1.4.2';
+  return '1.5.0';
 }
 
 function safeEquals(left: string, right: string): boolean {
@@ -307,13 +311,23 @@ export function createApp(options: CreateAppOptions = {}): CreateAppResult {
         return;
       }
 
+      const sanitizedFavorites =
+        candidate.favorites !== undefined
+          ? (sanitizeFavorites(candidate.favorites) ?? undefined)
+          : undefined;
+      const sanitizedDailyCheckIns: DailyCheckIn[] = (candidate.dailyCheckIns ?? [])
+        .map((item) => sanitizeDailyCheckIn(item))
+        .filter((item): item is DailyCheckIn => item !== null);
+
       const normalizedIncoming: TreckerDatabaseSnapshot = {
         version: candidate.version,
         updatedAt: candidate.updatedAt,
-        workouts: candidate.workouts,
+        workouts: candidate.workouts.map(sanitizeWorkout),
         customExercises: candidate.customExercises,
         templates: candidate.templates,
-        sleepEntries: candidate.sleepEntries,
+        sleepEntries: candidate.sleepEntries ?? [],
+        dailyCheckIns: sanitizedDailyCheckIns,
+        ...(sanitizedFavorites ? { favorites: sanitizedFavorites } : {}),
         ...(candidate.focusGoal ? { focusGoal: candidate.focusGoal } : {}),
       };
 
@@ -330,6 +344,10 @@ export function createApp(options: CreateAppOptions = {}): CreateAppResult {
           customExercises: normalizedIncoming.customExercises,
           templates: normalizedIncoming.templates,
           sleepEntries: normalizedIncoming.sleepEntries,
+          dailyCheckIns: normalizedIncoming.dailyCheckIns,
+          ...(normalizedIncoming.favorites
+            ? { favorites: normalizedIncoming.favorites }
+            : {}),
           ...(normalizedIncoming.focusGoal
             ? { focusGoal: normalizedIncoming.focusGoal }
             : {}),

@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
-import { Moon, Play, Target, X } from 'lucide-react';
+import { Play, Target, X } from 'lucide-react';
 import type {
   MuscleAnalysis,
+  MuscleCumulativeState,
   MuscleGroup,
   MuscleWindowStats,
   WorkoutTemplate,
@@ -16,6 +17,7 @@ import {
 
 export interface MuscleDetailSheetProps {
   analysis: MuscleAnalysis | null;
+  cumulative?: MuscleCumulativeState | null;
   recommendedTemplates?: RankedMuscleTemplate[];
   isInFocus?: boolean;
   onSetFocusMuscle?: (muscle: MuscleGroup) => void;
@@ -23,6 +25,13 @@ export interface MuscleDetailSheetProps {
   onOpenWorkoutsForMuscle?: (muscle: MuscleGroup) => void;
   onClose: () => void;
 }
+
+const CUE_TONE_TEXT_CLASS: Record<MuscleCumulativeState['cueTone'], string> = {
+  deload: 'text-[#EF4444]',
+  caution: 'text-[#F59E0B]',
+  positive: 'text-[#4ADE80]',
+  neutral: 'text-[#D4D4D8]',
+};
 
 function formatDeltaPct(delta: number | null): { text: string; pillClassName: string } {
   if (delta === null || !Number.isFinite(delta)) {
@@ -104,6 +113,7 @@ function StatsColumn({ title, stats }: { title: string; stats: MuscleWindowStats
 
 export function MuscleDetailSheet({
   analysis,
+  cumulative = null,
   recommendedTemplates = [],
   isInFocus = false,
   onSetFocusMuscle,
@@ -262,20 +272,55 @@ export function MuscleDetailSheet({
                 {analysis.recommendationText}
               </p>
             </div>
-            {analysis.sleepPenaltyApplied && (
-              <div className="pt-2.5 border-t border-[#26262E] flex items-start gap-2 text-xs text-[#F59E0B]">
-                <Moon
-                  size={14}
-                  strokeWidth={1.75}
-                  className="shrink-0 mt-0.5 text-[#F59E0B]"
-                  aria-hidden="true"
-                />
-                <span>
-                  Из-за недавнего недосыпа восстановление учитывается с коэффициентом 0.85
-                </span>
-              </div>
-            )}
           </div>
+
+          {/* 8-week cumulative state */}
+          {cumulative && (
+            <div className="card-inset rounded-xl p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-medium text-[#A1A1AA]">
+                  Накопление (8 нед.)
+                </h3>
+                {(cumulative.recentPainFlag || cumulative.recentSorenessFlag) && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {cumulative.recentPainFlag && (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-[#991B1B]/80 bg-[#7F1D1D]/25 text-[11px] font-medium text-[#EF4444]">
+                        Тянет / боль
+                      </span>
+                    )}
+                    {cumulative.recentSorenessFlag && (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-[#B45309]/70 bg-[#78350F]/25 text-[11px] font-medium text-[#F59E0B]">
+                        Забита / крепатура
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-lg bg-[#131317] border border-[#26262E] px-3 py-2">
+                  <div className="text-[11px] text-[#A1A1AA]">
+                    В среднем за 4 нед.
+                  </div>
+                  <div className="text-sm font-semibold text-[#F4F4F5] tabular-nums mt-0.5">
+                    {cumulative.weeklySets4wAvg} подх.
+                  </div>
+                </div>
+                <div className="rounded-lg bg-[#131317] border border-[#26262E] px-3 py-2">
+                  <div className="text-[11px] text-[#A1A1AA]">
+                    Средних/тяжёлых подряд
+                  </div>
+                  <div className="text-sm font-semibold text-[#F4F4F5] tabular-nums mt-0.5">
+                    {cumulative.consecutiveMediumHeavyWeeks} нед.
+                  </div>
+                </div>
+              </div>
+
+              <p className={`text-xs leading-relaxed ${CUE_TONE_TEXT_CLASS[cumulative.cueTone]}`}>
+                {cumulative.cueRu}
+              </p>
+            </div>
+          )}
 
           {/* Recent exercises */}
           <div>

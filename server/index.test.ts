@@ -8,6 +8,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   SYNC_CODE_HEADER,
   type CustomExercise,
+  type DailyCheckIn,
+  type FavoriteExercisesState,
   type HealthResponse,
   type ProfileCheckResponse,
   type SleepEntry,
@@ -40,7 +42,7 @@ async function startTestServer(
     ...options,
     dbFilePath,
     distDir: path.join(tempDir, 'no-dist'),
-    version: options.version ?? '1.4.2',
+    version: options.version ?? '1.5.0',
   });
 
   const server: Server = await new Promise((resolve) => {
@@ -144,13 +146,13 @@ function makeSleep(id: string, date: string, durationMin: number, updatedAt: str
 
 describe('Trecker API server', () => {
   it('returns health check payload', async () => {
-    const srv = await startTestServer({ version: '1.4.2' });
+    const srv = await startTestServer({ version: '1.5.0' });
     const res = await fetch(`${srv.baseUrl}/api/health`);
     expect(res.status).toBe(200);
 
     const data = (await res.json()) as HealthResponse;
     expect(data.ok).toBe(true);
-    expect(data.version).toBe('1.4.2');
+    expect(data.version).toBe('1.5.0');
     expect(Number.isNaN(Date.parse(data.now))).toBe(false);
   });
 
@@ -165,6 +167,7 @@ describe('Trecker API server', () => {
     expect(snapshot.customExercises).toEqual([]);
     expect(snapshot.templates).toEqual([]);
     expect(snapshot.sleepEntries).toEqual([]);
+    expect(snapshot.dailyCheckIns).toEqual([]);
   });
 
   it('persists all collections, is idempotent on replay, and applies LWW including tombstones', async () => {
@@ -538,6 +541,315 @@ describe('Trecker API server', () => {
     expect(
       preflightRes.headers.get('access-control-allow-headers')?.toLowerCase(),
     ).toContain('x-sync-code');
+  });
+
+  it('sanitizes and syncs workout.feedback round-trip with clamping, muscle filtering, and note trimming', async () => {
+    const srv = await startTestServer();
+    const workout = makeWorkout('w-fb', 'Грудь и плечи', '2026-04-10T12:00:00.000Z');
+
+    const pushRes = await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        workouts: [
+          {
+            ...workout,
+            feedback: {
+              energyLevel: 0,
+              sessionFeel: 9,
+              bodyReadiness: 3.6,
+              painOrTightMuscles: ['shoulders', 'invalid_muscle', 'shoulders', 'chest'],
+              note: '  Плечо слегка тянуло  ',
+              submittedAt: '   ',
+            },
+          },
+        ],
+      }),
+    });
+    expect(pushRes.status).toBe(200);
+    const pushData = (await pushRes.json()) as SyncPushResponse;
+    expect(pushData.applied.workouts).toBe(1);
+    expect(pushData.snapshot.workouts[0]?.feedback).toEqual({
+      energyLevel: 1,
+      sessionFeel: 5,
+      bodyReadiness: 4,
+      painOrTightMuscles: ['shoulders', 'chest'],
+      note: 'Плечо слегка тянуло',
+      submittedAt: workout.finishedAt,
+    });
+
+    // Некорректный feedback отклоняется с 400 и русским сообщением
+    const invalidRes = await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        workouts: [
+          {
+            ...makeWorkout('w-fb-bad', 'Плохой отзыв', '2026-04-11T12:00:00.000Z'),
+            feedback: {
+              energyLevel: 'high',
+              sessionFeel: 3,
+              bodyReadiness: 3,
+            },
+          },
+        ],
+      }),
+    });
+    expect(invalidRes.status).toBe(400);
+    const invalidBody = (await invalidRes.json()) as { ok: false; error: string };
+    expect(invalidBody.ok).toBe(false);
+    expect(/[А-Яа-яЁё]/.test(invalidBody.error)).toBe(true);
+
+    // Повторное чтение через bootstrap сохраняет очищенный feedback
+    const bootstrapRes = await fetch(`${srv.baseUrl}/api/sync/bootstrap`);
+    const snapshot = (await bootstrapRes.json()) as TreckerDatabaseSnapshot;
+    expect(snapshot.workouts[0]?.feedback?.note).toBe('Плечо слегка тянуло');
+  });
+
+  it('merges dailyCheckIns with LWW and tombstones, and isolates profiles', async () => {
+    const srv = await startTestServer();
+    const codeA = 'TRK-AAAA-1111';
+    const codeB = 'TRK-BBBB-2222';
+
+    const firstPush = await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        [SYNC_CODE_HEADER]: codeA,
+      },
+      body: JSON.stringify({
+        dailyCheckIns: [
+          {
+            id: 'ci-1',
+            date: '2026-04-10',
+            energyLevel: 0,
+            bodyFeel: 8,
+            sorenessLevel: 2,
+            soreMuscles: ['quads', 'unknown_group', 'quads'],
+            note: '  Хорошее утро  ',
+            updatedAt: '2026-04-10T08:00:00.000Z',
+          },
+        ],
+      }),
+    });
+    expect(firstPush.status).toBe(200);
+    const firstData = (await firstPush.json()) as SyncPushResponse;
+    expect(firstData.applied.dailyCheckIns).toBe(1);
+    expect(firstData.snapshot.dailyCheckIns).toEqual([
+      {
+        id: 'ci-1',
+        date: '2026-04-10',
+        energyLevel: 1,
+        bodyFeel: 5,
+        sorenessLevel: 2,
+        soreMuscles: ['quads'],
+        note: 'Хорошее утро',
+        updatedAt: '2026-04-10T08:00:00.000Z',
+      },
+    ]);
+
+    // Более старый check-in игнорируется
+    const stalePush = await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        [SYNC_CODE_HEADER]: codeA,
+      },
+      body: JSON.stringify({
+        dailyCheckIns: [
+          {
+            id: 'ci-1',
+            date: '2026-04-10',
+            energyLevel: 5,
+            bodyFeel: 5,
+            sorenessLevel: 1,
+            updatedAt: '2026-04-09T08:00:00.000Z',
+          },
+        ],
+      }),
+    });
+    const staleData = (await stalePush.json()) as SyncPushResponse;
+    expect(staleData.applied.dailyCheckIns).toBe(0);
+    expect(staleData.snapshot.dailyCheckIns?.[0]?.energyLevel).toBe(1);
+
+    // Профиль B полностью изолирован
+    const bootstrapB = await fetch(`${srv.baseUrl}/api/sync/bootstrap`, {
+      headers: { [SYNC_CODE_HEADER]: codeB },
+    });
+    const snapB = (await bootstrapB.json()) as TreckerDatabaseSnapshot;
+    expect(snapB.dailyCheckIns).toEqual([]);
+
+    // Tombstone с более свежим updatedAt побеждает
+    const deletedAt = '2026-04-11T09:00:00.000Z';
+    const deletePush = await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        [SYNC_CODE_HEADER]: codeA,
+      },
+      body: JSON.stringify({
+        dailyCheckIns: [
+          {
+            id: 'ci-1',
+            date: '2026-04-10',
+            energyLevel: 3,
+            bodyFeel: 3,
+            sorenessLevel: 3,
+            updatedAt: deletedAt,
+            deletedAt,
+          } satisfies DailyCheckIn,
+        ],
+      }),
+    });
+    const deleteData = (await deletePush.json()) as SyncPushResponse;
+    expect(deleteData.applied.dailyCheckIns).toBe(1);
+    expect(deleteData.snapshot.dailyCheckIns?.[0]?.deletedAt).toBe(deletedAt);
+  });
+
+  it('merges favorites with LWW, deduplicates IDs, and isolates profiles', async () => {
+    const srv = await startTestServer();
+    const codeA = 'TRK-AAAA-1111';
+    const codeB = 'TRK-BBBB-2222';
+
+    const pushA = await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        [SYNC_CODE_HEADER]: codeA,
+      },
+      body: JSON.stringify({
+        favorites: {
+          ids: [' bench ', 'squat', 'bench', '', 'deadlift'],
+          updatedAt: '2026-04-10T10:00:00.000Z',
+        },
+      }),
+    });
+    expect(pushA.status).toBe(200);
+    const dataA = (await pushA.json()) as SyncPushResponse;
+    expect(dataA.applied.favorites).toBe(1);
+    expect(dataA.snapshot.favorites).toEqual({
+      ids: ['bench', 'squat', 'deadlift'],
+      updatedAt: '2026-04-10T10:00:00.000Z',
+    } satisfies FavoriteExercisesState);
+
+    // Более старые favorites игнорируются
+    const stalePush = await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        [SYNC_CODE_HEADER]: codeA,
+      },
+      body: JSON.stringify({
+        favorites: {
+          ids: ['curl'],
+          updatedAt: '2026-04-09T10:00:00.000Z',
+        },
+      }),
+    });
+    const staleData = (await stalePush.json()) as SyncPushResponse;
+    expect(staleData.applied.favorites).toBe(0);
+    expect(staleData.snapshot.favorites?.ids).toEqual(['bench', 'squat', 'deadlift']);
+
+    // Более свежие favorites побеждают
+    const newerPush = await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        [SYNC_CODE_HEADER]: codeA,
+      },
+      body: JSON.stringify({
+        favorites: {
+          ids: ['pullup', 'pullup', 'dip'],
+          updatedAt: '2026-04-11T10:00:00.000Z',
+        },
+      }),
+    });
+    const newerData = (await newerPush.json()) as SyncPushResponse;
+    expect(newerData.applied.favorites).toBe(1);
+    expect(newerData.snapshot.favorites).toEqual({
+      ids: ['pullup', 'dip'],
+      updatedAt: '2026-04-11T10:00:00.000Z',
+    });
+
+    // Профиль B изолирован
+    const bootstrapB = await fetch(`${srv.baseUrl}/api/sync/bootstrap`, {
+      headers: { [SYNC_CODE_HEADER]: codeB },
+    });
+    const snapB = (await bootstrapB.json()) as TreckerDatabaseSnapshot;
+    expect(snapB.favorites).toBeUndefined();
+  });
+
+  it('imports legacy snapshots with sleepEntries and without sleepEntries cleanly', async () => {
+    const srv = await startTestServer();
+
+    // Legacy snapshot с sleepEntries и без dailyCheckIns/favorites
+    const legacyWithSleep = {
+      version: 1,
+      updatedAt: '2026-04-01T10:00:00.000Z',
+      workouts: [makeWorkout('w-legacy', 'Старая', '2026-04-01T10:00:00.000Z')],
+      customExercises: [],
+      templates: [],
+      sleepEntries: [makeSleep('s-legacy', '2026-04-01', 430, '2026-04-01T10:00:00.000Z')],
+    };
+
+    const res1 = await fetch(`${srv.baseUrl}/api/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'replace', snapshot: legacyWithSleep }),
+    });
+    expect(res1.status).toBe(200);
+    const data1 = (await res1.json()) as { ok: true; snapshot: TreckerDatabaseSnapshot };
+    expect(data1.snapshot.workouts).toHaveLength(1);
+    expect(data1.snapshot.sleepEntries).toHaveLength(1);
+    expect(data1.snapshot.dailyCheckIns).toEqual([]);
+    expect(data1.snapshot.favorites).toBeUndefined();
+
+    // Snapshot без sleepEntries (v1.5.0+)
+    const modernWithoutSleep = {
+      version: 1,
+      updatedAt: '2026-04-12T10:00:00.000Z',
+      workouts: [makeWorkout('w-modern', 'Новая', '2026-04-12T10:00:00.000Z')],
+      customExercises: [],
+      templates: [],
+      dailyCheckIns: [
+        {
+          id: 'ci-m',
+          date: '2026-04-12',
+          energyLevel: 4,
+          bodyFeel: 4,
+          sorenessLevel: 2,
+          updatedAt: '2026-04-12T08:00:00.000Z',
+        },
+      ],
+      favorites: {
+        ids: ['bench', 'bench'],
+        updatedAt: '2026-04-12T09:00:00.000Z',
+      },
+    };
+
+    const res2 = await fetch(`${srv.baseUrl}/api/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'merge', snapshot: modernWithoutSleep }),
+    });
+    expect(res2.status).toBe(200);
+    const data2 = (await res2.json()) as { ok: true; snapshot: TreckerDatabaseSnapshot };
+    expect(data2.snapshot.workouts).toHaveLength(2);
+    expect(data2.snapshot.sleepEntries).toHaveLength(1);
+    expect(data2.snapshot.dailyCheckIns).toHaveLength(1);
+    expect(data2.snapshot.favorites?.ids).toEqual(['bench']);
+
+    const res3 = await fetch(`${srv.baseUrl}/api/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'replace', snapshot: modernWithoutSleep }),
+    });
+    expect(res3.status).toBe(200);
+    const data3 = (await res3.json()) as { ok: true; snapshot: TreckerDatabaseSnapshot };
+    expect(data3.snapshot.sleepEntries).toEqual([]);
+    expect(data3.snapshot.workouts).toHaveLength(1);
+    expect(data3.snapshot.dailyCheckIns).toHaveLength(1);
+    expect(data3.snapshot.favorites?.ids).toEqual(['bench']);
   });
 });
 

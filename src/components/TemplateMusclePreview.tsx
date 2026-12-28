@@ -1,9 +1,12 @@
+import { useId } from 'react';
 import type { MuscleGroup } from '../../shared/types';
 import {
   BACK_MUSCLE_ZONES,
+  BACK_SILHOUETTE_CLIP_PATH,
   BODY_MAP_IMAGE_HEIGHT,
   BODY_MAP_IMAGE_WIDTH,
   FRONT_MUSCLE_ZONES,
+  FRONT_SILHOUETTE_CLIP_PATH,
 } from './bodyMapPaths';
 
 export interface TemplateMusclePreviewProps {
@@ -69,7 +72,12 @@ export function TemplateMusclePreview({
 }: TemplateMusclePreviewProps) {
   const preset = resolveCropPreset(primaryMuscles);
   const viewBox = CROP_VIEWBOX[preset];
-  const zones = preset.startsWith('back') ? BACK_MUSCLE_ZONES : FRONT_MUSCLE_ZONES;
+  const isBack = preset.startsWith('back');
+  const zones = isBack ? BACK_MUSCLE_ZONES : FRONT_MUSCLE_ZONES;
+  const clipPathD = isBack
+    ? BACK_SILHOUETTE_CLIP_PATH
+    : FRONT_SILHOUETTE_CLIP_PATH;
+  const clipId = `template-muscle-clip-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
   const primarySet = new Set<MuscleGroup>(primaryMuscles);
   const secondarySet = new Set<MuscleGroup>(secondaryMuscles);
@@ -88,6 +96,12 @@ export function TemplateMusclePreview({
         preserveAspectRatio="xMidYMid slice"
         className="w-full h-full select-none block"
       >
+        <defs>
+          <clipPath id={clipId}>
+            <path d={clipPathD} />
+          </clipPath>
+        </defs>
+
         <image
           href="/body-map-base.png"
           x="0"
@@ -97,7 +111,11 @@ export function TemplateMusclePreview({
         />
 
         {/* Лёгкая GPU-дружественная заливка целевых мышц без SVG-размытия */}
-        <g style={{ mixBlendMode: 'color' }} pointerEvents="none">
+        <g
+          clipPath={`url(#${clipId})`}
+          style={{ mixBlendMode: 'color' }}
+          pointerEvents="none"
+        >
           {highlighted.map((zone) => {
             const isPrimary = primarySet.has(zone.muscle);
             return (
@@ -114,7 +132,11 @@ export function TemplateMusclePreview({
           })}
         </g>
 
-        <g style={{ mixBlendMode: 'screen' }} pointerEvents="none">
+        <g
+          clipPath={`url(#${clipId})`}
+          style={{ mixBlendMode: 'screen' }}
+          pointerEvents="none"
+        >
           {highlighted.map((zone) => {
             const isPrimary = primarySet.has(zone.muscle);
             return (

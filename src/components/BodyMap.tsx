@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useId, useState, type KeyboardEvent } from 'react';
 import { MousePointerClick } from 'lucide-react';
 import {
   MUSCLE_STATUS_COLORS,
@@ -9,10 +9,12 @@ import {
 } from '../../shared/types';
 import {
   BACK_MUSCLE_ZONES,
+  BACK_SILHOUETTE_CLIP_PATH,
   BODY_MAP_IMAGE_HEIGHT,
   BODY_MAP_IMAGE_WIDTH,
   BODY_MAP_VIEWBOX,
   FRONT_MUSCLE_ZONES,
+  FRONT_SILHOUETTE_CLIP_PATH,
   type MuscleZoneDefinition,
 } from './bodyMapPaths';
 
@@ -43,17 +45,17 @@ const HOTSPOT_MARKERS: Array<{ muscle: MuscleGroup; x: number; y: number }> = [
   // Спереди
   { muscle: 'shoulders', x: 426, y: 444 },
   { muscle: 'chest', x: 542, y: 466 },
-  { muscle: 'biceps', x: 404, y: 580 },
-  { muscle: 'forearms', x: 352, y: 770 },
+  { muscle: 'biceps', x: 398, y: 580 },
+  { muscle: 'forearms', x: 344, y: 760 },
   { muscle: 'abs', x: 617, y: 680 },
   { muscle: 'quads', x: 524, y: 996 },
   { muscle: 'calves', x: 516, y: 1380 },
   // Сзади
   { muscle: 'shoulders', x: 1492, y: 444 },
-  { muscle: 'back', x: 1686, y: 540 },
-  { muscle: 'triceps', x: 1466, y: 584 },
-  { muscle: 'forearms', x: 1418, y: 770 },
-  { muscle: 'glutes', x: 1606, y: 870 },
+  { muscle: 'back', x: 1687, y: 540 },
+  { muscle: 'triceps', x: 1466, y: 580 },
+  { muscle: 'forearms', x: 1412, y: 760 },
+  { muscle: 'glutes', x: 1608, y: 870 },
   { muscle: 'hamstrings', x: 1592, y: 1080 },
   { muscle: 'calves', x: 1580, y: 1380 },
 ];
@@ -161,6 +163,7 @@ export function BodyMap({
 }: BodyMapProps) {
   const [hoveredMuscle, setHoveredMuscle] = useState<MuscleGroup | null>(null);
   const [pressedMuscle, setPressedMuscle] = useState<MuscleGroup | null>(null);
+  const clipId = `body-map-silhouette-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
   const allZones = [...FRONT_MUSCLE_ZONES, ...BACK_MUSCLE_ZONES];
   const activeZones = allZones.filter(
@@ -199,14 +202,25 @@ export function BodyMap({
 
         <svg
           viewBox={BODY_MAP_VIEWBOX}
-          preserveAspectRatio="none"
+          preserveAspectRatio="xMidYMid meet"
           className="absolute inset-0 h-full w-full select-none"
           style={{ touchAction: 'pan-y' }}
           role="group"
           aria-label="Интерактивная карта мышц"
         >
+          <defs>
+            <clipPath id={clipId}>
+              <path d={FRONT_SILHOUETTE_CLIP_PATH} />
+              <path d={BACK_SILHOUETTE_CLIP_PATH} />
+            </clipPath>
+          </defs>
+
           {/* Цветовое тонирование 3D-мышц без SVG-размытия для 60–120 FPS на телефоне */}
-          <g style={{ mixBlendMode: 'color' }} pointerEvents="none">
+          <g
+            clipPath={`url(#${clipId})`}
+            style={{ mixBlendMode: 'color' }}
+            pointerEvents="none"
+          >
             {activeZones.map((zone, idx) => {
               const tint = STATUS_TINT[muscles[zone.muscle].status];
               return (
@@ -223,7 +237,11 @@ export function BodyMap({
             })}
           </g>
 
-          <g style={{ mixBlendMode: 'screen' }} pointerEvents="none">
+          <g
+            clipPath={`url(#${clipId})`}
+            style={{ mixBlendMode: 'screen' }}
+            pointerEvents="none"
+          >
             {activeZones.map((zone, idx) => {
               const tint = STATUS_TINT[muscles[zone.muscle].status];
               return (
@@ -241,16 +259,18 @@ export function BodyMap({
           </g>
 
           {/* Кликабельные зоны спереди и сзади */}
-          <InteractiveHitboxes
-            zones={allZones}
-            muscles={muscles}
-            selectedMuscle={selectedMuscle}
-            hoveredMuscle={hoveredMuscle}
-            pressedMuscle={pressedMuscle}
-            onHoverMuscle={setHoveredMuscle}
-            onPressMuscle={setPressedMuscle}
-            onSelectMuscle={onSelectMuscle}
-          />
+          <g clipPath={`url(#${clipId})`}>
+            <InteractiveHitboxes
+              zones={allZones}
+              muscles={muscles}
+              selectedMuscle={selectedMuscle}
+              hoveredMuscle={hoveredMuscle}
+              pressedMuscle={pressedMuscle}
+              onHoverMuscle={setHoveredMuscle}
+              onPressMuscle={setPressedMuscle}
+              onSelectMuscle={onSelectMuscle}
+            />
+          </g>
 
           {/* Аккуратные маркеры интерактивных зон */}
           <g pointerEvents="none" aria-hidden="true">

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'trecker-v1.4.2';
+const CACHE_NAME = 'trecker-v1.5.0';
 const APP_SHELL = [
   '/',
   '/index.html',

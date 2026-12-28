@@ -1,9 +1,16 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type {
+  DailyCheckIn,
   TrainingFocusGoal,
   TreckerDatabaseSnapshot,
+  WorkoutSession,
 } from '../shared/types.js';
+import {
+  sanitizeDailyCheckIn,
+  sanitizeFavorites,
+  sanitizeWorkout,
+} from './sync.js';
 
 const SYNC_CODE_PATTERN =
   /^(?:[A-Z0-9]{2,6}(?:-[A-Z0-9]{2,8}){1,3}|[A-Z0-9]{6,24})$/;
@@ -35,6 +42,7 @@ export function createEmptySnapshot(): TreckerDatabaseSnapshot {
     customExercises: [],
     templates: [],
     sleepEntries: [],
+    dailyCheckIns: [],
   };
 }
 
@@ -106,6 +114,17 @@ function normalizeSnapshot(raw: unknown): TreckerDatabaseSnapshot {
 
   const fallback = createEmptySnapshot();
   const focusGoal = normalizeFocusGoal(raw.focusGoal);
+  const favorites = sanitizeFavorites(raw.favorites) ?? undefined;
+  const workouts = Array.isArray(raw.workouts)
+    ? (raw.workouts as WorkoutSession[]).map((w) =>
+        isPlainObject(w) ? sanitizeWorkout(w) : w,
+      )
+    : fallback.workouts;
+  const dailyCheckIns = Array.isArray(raw.dailyCheckIns)
+    ? raw.dailyCheckIns
+        .map((item) => sanitizeDailyCheckIn(item))
+        .filter((item): item is DailyCheckIn => item !== null)
+    : (fallback.dailyCheckIns ?? []);
 
   return {
     version:
@@ -116,9 +135,7 @@ function normalizeSnapshot(raw: unknown): TreckerDatabaseSnapshot {
       typeof raw.updatedAt === 'string' && raw.updatedAt.trim().length > 0
         ? raw.updatedAt
         : fallback.updatedAt,
-    workouts: Array.isArray(raw.workouts)
-      ? (raw.workouts as TreckerDatabaseSnapshot['workouts'])
-      : fallback.workouts,
+    workouts,
     customExercises: Array.isArray(raw.customExercises)
       ? (raw.customExercises as TreckerDatabaseSnapshot['customExercises'])
       : fallback.customExercises,
@@ -128,6 +145,8 @@ function normalizeSnapshot(raw: unknown): TreckerDatabaseSnapshot {
     sleepEntries: Array.isArray(raw.sleepEntries)
       ? (raw.sleepEntries as TreckerDatabaseSnapshot['sleepEntries'])
       : fallback.sleepEntries,
+    dailyCheckIns,
+    ...(favorites ? { favorites } : {}),
     ...(focusGoal ? { focusGoal } : {}),
   };
 }

@@ -10,15 +10,18 @@ import {
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import {
+  ALL_MUSCLE_GROUPS,
   SYNC_CODE_HEADER,
   type ActiveWorkoutDraft,
   type CustomExercise,
-  type SleepEntry,
+  type DailyCheckIn,
+  type FavoriteExercisesState,
   type SyncRuntimeState,
   type SyncSettings,
   type TrainingFocusGoal,
   type TreckerDatabaseSnapshot,
   type WorkoutExerciseLog,
+  type WorkoutFeedback,
   type WorkoutSession,
   type WorkoutTemplate,
 } from '../shared/types';
@@ -28,12 +31,17 @@ import {
   getLastExercisePerformance,
   getWeeklyOverviewMetrics,
 } from './lib/analytics';
-import { generateId } from './lib/format';
+import { generateId, getTodayDateKey } from './lib/format';
+import {
+  analyzePeriodization,
+  applyFeelingsToMuscleStates,
+} from './lib/periodization';
 import {
   buildEffectiveApiUrl,
   checkRemoteProfile,
   countPendingMutations,
   createFreshProfile,
+  enqueueFavorites,
   enqueueFocusGoal,
   enqueueMutation,
   isValidSyncCode,
@@ -53,8 +61,10 @@ import {
 } from './lib/syncClient';
 import { OverviewView } from './components/OverviewView';
 import { WorkoutView } from './components/WorkoutView';
-import { HistoryView } from './components/HistoryView';
+import { HistoryView, type HistorySubTab } from './components/HistoryView';
 import { LibraryView } from './components/LibraryView';
+import { WorkoutFeedbackModal } from './components/WorkoutFeedbackModal';
+import { DailyCheckInModal } from './components/DailyCheckInModal';
 
 type AppTab = 'overview' | 'workout' | 'history' | 'library';
 
@@ -71,6 +81,9 @@ const TAB_ITEMS: Array<{
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('overview');
+  const [historySubTab, setHistorySubTab] = useState<HistorySubTab>('calendar');
+  const [feedbackModalWorkoutId, setFeedbackModalWorkoutId] = useState<string | null>(null);
+  const [dailyCheckInDate, setDailyCheckInDate] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<TreckerDatabaseSnapshot>(() =>
     loadLocalSnapshot(),
   );
@@ -122,19 +135,66 @@ export default function App() {
     [snapshot.customExercises],
   );
 
-  const visibleSleepEntries = useMemo(
-    () => snapshot.sleepEntries.filter((e) => !e.deletedAt),
-    [snapshot.sleepEntries],
+  const visibleDailyCheckIns = useMemo(
+    () => (snapshot.dailyCheckIns ?? []).filter((c) => !c.deletedAt),
+    [snapshot.dailyCheckIns],
   );
 
-  const overview = useMemo(
+  const favoriteExerciseIds = useMemo(
+    () => snapshot.favorites?.ids ?? [],
+    [snapshot.favorites],
+  );
+
+  const overview = useMemo(() => {
+    const baseOverview = computeSmartOverview(visibleWorkouts, allExercises);
+    const adjustedMuscles = applyFeelingsToMuscleStates(
+      baseOverview.muscles,
+      visibleWorkouts,
+      visibleDailyCheckIns,
+    );
+    const sortedMuscles = ALL_MUSCLE_GROUPS.map((m) => adjustedMuscles[m]).sort(
+      (a, b) => {
+        if (b.fatigueScore !== a.fatigueScore) {
+          return b.fatigueScore - a.fatigueScore;
+        }
+        const aDays = a.daysSinceLastTrained ?? Number.POSITIVE_INFINITY;
+        const bDays = b.daysSinceLastTrained ?? Number.POSITIVE_INFINITY;
+        return bDays !== aDays
+          ? bDays - aDays
+          : a.labelRu.localeCompare(b.labelRu, 'ru');
+      },
+    );
+    return {
+      ...baseOverview,
+      muscles: adjustedMuscles,
+      sortedMuscles,
+    };
+  }, [visibleWorkouts, allExercises, visibleDailyCheckIns]);
+
+  const periodization = useMemo(
     () =>
-      computeSmartOverview(
+      analyzePeriodization(
         visibleWorkouts,
         allExercises,
-        visibleSleepEntries,
+        visibleDailyCheckIns,
       ),
-    [visibleWorkouts, allExercises, visibleSleepEntries],
+    [visibleWorkouts, allExercises, visibleDailyCheckIns],
+  );
+
+  const feedbackTargetWorkout = useMemo(
+    () =>
+      feedbackModalWorkoutId
+        ? (visibleWorkouts.find((w) => w.id === feedbackModalWorkoutId) ?? null)
+        : null,
+    [feedbackModalWorkoutId, visibleWorkouts],
+  );
+
+  const activeCheckInForModal = useMemo(
+    () =>
+      dailyCheckInDate
+        ? (visibleDailyCheckIns.find((c) => c.date === dailyCheckInDate) ?? null)
+        : null,
+    [dailyCheckInDate, visibleDailyCheckIns],
   );
 
   const weeklyMetrics = useMemo(
@@ -319,13 +379,13 @@ export default function App() {
         | 'workouts'
         | 'customExercises'
         | 'templates'
-        | 'sleepEntries',
+        | 'dailyCheckIns',
     >(
       entityType: K,
-      entity: TreckerDatabaseSnapshot[K][number],
+      entity: NonNullable<TreckerDatabaseSnapshot[K]>[number],
     ) => {
       setSnapshot((prev) => {
-        const list = prev[entityType] as Array<{ id: string }>;
+        const list = ((prev[entityType] ?? []) as Array<{ id: string }>);
         const idx = list.findIndex((item) => item.id === entity.id);
         const nextList = [...list];
         if (idx >= 0) {
@@ -358,6 +418,7 @@ export default function App() {
   const handleFinishWorkout = useCallback(
     (session: WorkoutSession) => {
       upsertSnapshotEntity('workouts', session);
+      setFeedbackModalWorkoutId(session.id);
     },
     [upsertSnapshotEntity],
   );
@@ -386,57 +447,78 @@ export default function App() {
     [snapshot.workouts, upsertSnapshotEntity],
   );
 
-  const handleSaveSleepEntries = useCallback(
-    (entries: SleepEntry[]) => {
-      if (entries.length === 0) return;
-      const nowIso = new Date().toISOString();
-      setSnapshot((prev) => {
-        const byId = new Map<string, SleepEntry>(
-          prev.sleepEntries.map((item) => [item.id, item]),
-        );
-        for (const entry of entries) {
-          byId.set(entry.id, {
-            ...entry,
-            updatedAt: entry.updatedAt || nowIso,
-          });
-        }
-        const nextSnapshot: TreckerDatabaseSnapshot = {
-          ...prev,
-          updatedAt: nowIso,
-          sleepEntries: Array.from(byId.values()),
-        };
-        saveLocalSnapshot(nextSnapshot);
-        return nextSnapshot;
-      });
-
-      let latestPending = loadPendingMutations();
-      for (const entry of entries) {
-        latestPending = enqueueMutation('sleepEntries', {
-          ...entry,
-          updatedAt: entry.updatedAt || nowIso,
+  const handleSaveWorkoutFeedback = useCallback(
+    (workoutId: string, feedback: WorkoutFeedback) => {
+      const target = snapshot.workouts.find((w) => w.id === workoutId);
+      if (target) {
+        upsertSnapshotEntity('workouts', {
+          ...target,
+          feedback,
+          updatedAt: new Date().toISOString(),
         });
       }
-      setSyncState((prev) => ({
-        ...prev,
-        pendingCount: countPendingMutations(latestPending),
-      }));
-      scheduleSync();
+      setFeedbackModalWorkoutId(null);
     },
-    [scheduleSync],
+    [snapshot.workouts, upsertSnapshotEntity],
   );
 
-  const handleDeleteSleepEntry = useCallback(
+  const handleSaveDailyCheckIn = useCallback(
+    (checkIn: DailyCheckIn) => {
+      upsertSnapshotEntity('dailyCheckIns', {
+        ...checkIn,
+        updatedAt: checkIn.updatedAt || new Date().toISOString(),
+      });
+      setDailyCheckInDate(null);
+    },
+    [upsertSnapshotEntity],
+  );
+
+  const handleDeleteDailyCheckIn = useCallback(
     (id: string) => {
-      const target = snapshot.sleepEntries.find((e) => e.id === id);
-      if (!target) return;
+      const target = (snapshot.dailyCheckIns ?? []).find((c) => c.id === id);
+      if (!target) {
+        setDailyCheckInDate(null);
+        return;
+      }
       const nowIso = new Date().toISOString();
-      upsertSnapshotEntity('sleepEntries', {
+      upsertSnapshotEntity('dailyCheckIns', {
         ...target,
         updatedAt: nowIso,
         deletedAt: nowIso,
       });
+      setDailyCheckInDate(null);
     },
-    [snapshot.sleepEntries, upsertSnapshotEntity],
+    [snapshot.dailyCheckIns, upsertSnapshotEntity],
+  );
+
+  const handleToggleFavorite = useCallback(
+    (exerciseId: string) => {
+      const nowIso = new Date().toISOString();
+      let updatedFavorites: FavoriteExercisesState | null = null;
+      setSnapshot((prev) => {
+        const currentIds = prev.favorites?.ids ?? [];
+        const nextIds = currentIds.includes(exerciseId)
+          ? currentIds.filter((id) => id !== exerciseId)
+          : [...currentIds, exerciseId];
+        updatedFavorites = { ids: nextIds, updatedAt: nowIso };
+        const nextSnapshot: TreckerDatabaseSnapshot = {
+          ...prev,
+          updatedAt: nowIso,
+          favorites: updatedFavorites,
+        };
+        saveLocalSnapshot(nextSnapshot);
+        return nextSnapshot;
+      });
+      if (updatedFavorites) {
+        const pending = enqueueFavorites(updatedFavorites);
+        setSyncState((prev) => ({
+          ...prev,
+          pendingCount: countPendingMutations(pending),
+        }));
+        scheduleSync();
+      }
+    },
+    [scheduleSync],
   );
 
   const handleSaveCustomExercise = useCallback(
@@ -607,6 +689,8 @@ export default function App() {
                   ? incoming.templates
                   : snapshot.templates.filter((t) => t.isBuiltIn),
               sleepEntries: incoming.sleepEntries ?? [],
+              dailyCheckIns: incoming.dailyCheckIns ?? [],
+              ...(incoming.favorites ? { favorites: incoming.favorites } : {}),
               ...(incoming.focusGoal ? { focusGoal: incoming.focusGoal } : {}),
             }
           : mergeSnapshots(snapshot, incoming);
@@ -626,6 +710,12 @@ export default function App() {
       }
       for (const s of incoming.sleepEntries ?? []) {
         latestPending = enqueueMutation('sleepEntries', s);
+      }
+      for (const c of incoming.dailyCheckIns ?? []) {
+        latestPending = enqueueMutation('dailyCheckIns', c);
+      }
+      if (incoming.favorites) {
+        latestPending = enqueueFavorites(incoming.favorites);
       }
       if (incoming.focusGoal) {
         latestPending = enqueueFocusGoal(incoming.focusGoal);
@@ -739,15 +829,21 @@ export default function App() {
             templates={visibleTemplates}
             allExercises={allExercises}
             workouts={visibleWorkouts}
-            sleepEntries={visibleSleepEntries}
+            dailyCheckIns={visibleDailyCheckIns}
+            periodization={periodization}
             focusGoal={snapshot.focusGoal}
             hasActiveDraft={activeDraft !== null}
             onStartFromTemplate={handleStartFromTemplate}
             onStartEmptyWorkout={handleStartEmptyWorkout}
             onResumeWorkout={() => setActiveTab('workout')}
             onOpenWorkouts={() => setActiveTab('workout')}
-            onSaveSleepEntries={handleSaveSleepEntries}
-            onDeleteSleepEntry={handleDeleteSleepEntry}
+            onOpenDailyCheckIn={(dateKey) =>
+              setDailyCheckInDate(dateKey ?? getTodayDateKey())
+            }
+            onOpenPeriodization={() => {
+              setHistorySubTab('analysis');
+              setActiveTab('history');
+            }}
             onUpdateFocusGoal={handleUpdateFocusGoal}
           />
         )}
@@ -764,6 +860,9 @@ export default function App() {
             workouts={visibleWorkouts}
             focusGoal={snapshot.focusGoal}
             muscles={overview.muscles}
+            favoriteExerciseIds={favoriteExerciseIds}
+            onToggleFavorite={handleToggleFavorite}
+            onOpenFeedbackForWorkout={(id) => setFeedbackModalWorkoutId(id)}
             onCreateCustomExercise={() => setActiveTab('library')}
             onOpenOverview={() => setActiveTab('overview')}
           />
@@ -773,8 +872,14 @@ export default function App() {
           <HistoryView
             workouts={visibleWorkouts}
             allExercises={allExercises}
+            dailyCheckIns={visibleDailyCheckIns}
+            periodization={periodization}
+            activeSubTab={historySubTab}
+            onChangeSubTab={setHistorySubTab}
             onUpdateWorkout={handleUpdateWorkout}
             onDeleteWorkout={handleDeleteWorkout}
+            onOpenFeedbackModal={(id) => setFeedbackModalWorkoutId(id)}
+            onOpenCheckInModal={(dateKey) => setDailyCheckInDate(dateKey)}
           />
         )}
 
@@ -784,6 +889,8 @@ export default function App() {
             customExercises={visibleCustomExercises}
             templates={visibleTemplates}
             workouts={visibleWorkouts}
+            favoriteExerciseIds={favoriteExerciseIds}
+            onToggleFavorite={handleToggleFavorite}
             syncCode={syncCode}
             syncSettings={syncSettings}
             syncState={syncState}
@@ -803,6 +910,30 @@ export default function App() {
           />
         )}
       </main>
+
+      <WorkoutFeedbackModal
+        isOpen={feedbackTargetWorkout !== null}
+        workoutTitle={feedbackTargetWorkout?.title ?? 'Тренировка'}
+        initialFeedback={feedbackTargetWorkout?.feedback}
+        onSave={(feedback) => {
+          if (feedbackTargetWorkout) {
+            handleSaveWorkoutFeedback(feedbackTargetWorkout.id, feedback);
+          } else {
+            setFeedbackModalWorkoutId(null);
+          }
+        }}
+        onSkip={() => setFeedbackModalWorkoutId(null)}
+        onClose={() => setFeedbackModalWorkoutId(null)}
+      />
+
+      <DailyCheckInModal
+        isOpen={dailyCheckInDate !== null}
+        dateKey={dailyCheckInDate ?? getTodayDateKey()}
+        existingCheckIn={activeCheckInForModal}
+        onSave={handleSaveDailyCheckIn}
+        onDelete={handleDeleteDailyCheckIn}
+        onClose={() => setDailyCheckInDate(null)}
+      />
 
       <nav
         aria-label="Основная навигация"

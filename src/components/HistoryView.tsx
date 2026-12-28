@@ -1,25 +1,41 @@
 import { useId, useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, Dumbbell, Pencil, Trash2, TrendingUp } from 'lucide-react';
+import { ChevronDown, ChevronUp, Dumbbell, MessageSquare, Pencil, Trash2, TrendingUp } from 'lucide-react';
 import {
   MUSCLE_LABELS_RU,
+  type DailyCheckIn,
   type ExerciseDefinition,
   type ExerciseInputMode,
   type ExerciseProgressPoint,
   type MuscleGroup,
+  type PeriodizationAnalysis,
   type WorkoutSession,
 } from '../../shared/types';
 import { getExerciseProgressSeries } from '../lib/analytics';
 import { formatDateRu, formatSetBriefRu, formatTonnageKg, formatWeightKg } from '../lib/format';
+import { classifyWorkoutIntensity } from '../lib/periodization';
 import { ExerciseIllustration } from './ExerciseIllustration';
+import {
+  HistoryCalendar,
+  IntensityBadge,
+  WorkoutFeedbackSummary,
+} from './HistoryCalendar';
+import { PeriodizationPanel } from './PeriodizationPanel';
+
+export type HistorySubTab = 'calendar' | 'list' | 'analysis';
 
 export interface HistoryViewProps {
   workouts: WorkoutSession[];
   allExercises: ExerciseDefinition[];
+  dailyCheckIns: DailyCheckIn[];
+  periodization: PeriodizationAnalysis;
+  activeSubTab?: HistorySubTab;
+  onChangeSubTab?: (tab: HistorySubTab) => void;
   onUpdateWorkout: (session: WorkoutSession) => void;
   onDeleteWorkout: (id: string) => void;
+  onOpenFeedbackModal: (workoutId: string) => void;
+  onOpenCheckInModal: (dateKey: string) => void;
 }
 
-type HistoryTab = 'log' | 'progress';
 type ProgressMetric = 'e1rm' | 'weight' | 'reps' | 'tonnage';
 interface MetricOption { id: ProgressMetric; label: string; unit: string; }
 
@@ -194,8 +210,24 @@ function ProgressChart({ points, metric, unit }: { points: ExerciseProgressPoint
   );
 }
 
-export function HistoryView({ workouts, allExercises, onUpdateWorkout, onDeleteWorkout }: HistoryViewProps) {
-  const [activeTab, setActiveTab] = useState<HistoryTab>('log');
+export function HistoryView({
+  workouts,
+  allExercises,
+  dailyCheckIns,
+  periodization,
+  activeSubTab: controlledSubTab,
+  onChangeSubTab,
+  onUpdateWorkout,
+  onDeleteWorkout,
+  onOpenFeedbackModal,
+  onOpenCheckInModal,
+}: HistoryViewProps) {
+  const [internalSubTab, setInternalSubTab] = useState<HistorySubTab>('calendar');
+  const activeSubTab = controlledSubTab ?? internalSubTab;
+  const setSubTab = (tab: HistorySubTab) => {
+    if (onChangeSubTab) onChangeSubTab(tab);
+    if (controlledSubTab === undefined) setInternalSubTab(tab);
+  };
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState<WorkoutSession | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -211,6 +243,21 @@ export function HistoryView({ workouts, allExercises, onUpdateWorkout, onDeleteW
         .sort((a, b) => Date.parse(b.finishedAt || b.startedAt) - Date.parse(a.finishedAt || a.startedAt)),
     [workouts],
   );
+
+  const intensityById = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof classifyWorkoutIntensity>>();
+    for (const w of sortedWorkouts) {
+      map.set(w.id, classifyWorkoutIntensity(w, allExercises, sortedWorkouts));
+    }
+    return map;
+  }, [sortedWorkouts, allExercises]);
+
+  const handleOpenWorkoutFromCalendar = (workoutId: string) => {
+    setExpandedId(workoutId);
+    setEditingDraft(null);
+    setConfirmDeleteId(null);
+    setSubTab('list');
+  };
 
   const exerciseCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -290,16 +337,20 @@ export function HistoryView({ workouts, allExercises, onUpdateWorkout, onDeleteW
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#141419] border border-[#24242D]">
-        {([{ id: 'log', label: 'Журнал' }, { id: 'progress', label: 'Прогресс' }] as const).map((tab) => {
-          const active = activeTab === tab.id;
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#141419] border border-[#24242D]">
+        {([
+          { id: 'calendar', label: 'Календарь' },
+          { id: 'list', label: 'Список' },
+          { id: 'analysis', label: 'Анализ' },
+        ] as const).map((tab) => {
+          const active = activeSubTab === tab.id;
           return (
             <button
               key={tab.id}
               type="button"
               aria-pressed={active}
-              onClick={() => setActiveTab(tab.id)}
-              className={`min-h-[40px] rounded-lg text-sm transition-colors ${
+              onClick={() => setSubTab(tab.id)}
+              className={`min-h-[44px] px-1 rounded-lg text-xs sm:text-sm transition-colors ${
                 active
                   ? 'bg-[#D94646] font-semibold text-[#F4F4F5]'
                   : 'font-medium text-[#A1A1AA] hover:text-[#F4F4F5]'
@@ -311,7 +362,20 @@ export function HistoryView({ workouts, allExercises, onUpdateWorkout, onDeleteW
         })}
       </div>
 
-      {activeTab === 'log' ? (
+      {activeSubTab === 'calendar' ? (
+        <HistoryCalendar
+          workouts={sortedWorkouts}
+          allExercises={allExercises}
+          dailyCheckIns={dailyCheckIns}
+          onOpenWorkout={handleOpenWorkoutFromCalendar}
+          onOpenFeedback={onOpenFeedbackModal}
+          onDeleteWorkout={(id) => {
+            onDeleteWorkout(id);
+            if (expandedId === id) setExpandedId(null);
+          }}
+          onOpenCheckIn={onOpenCheckInModal}
+        />
+      ) : activeSubTab === 'list' ? (
         sortedWorkouts.length === 0 ? (
           <div className="card-elevated rounded-2xl px-5 py-10 text-center space-y-2">
             <Dumbbell size={28} strokeWidth={1.75} className="mx-auto text-[#A1A1AA]" aria-hidden="true" />
@@ -325,6 +389,7 @@ export function HistoryView({ workouts, allExercises, onUpdateWorkout, onDeleteW
               const isEditing = editingDraft?.id === workout.id;
               const isConfirmDelete = confirmDeleteId === workout.id;
               const summary = getWorkoutSummary(workout, exerciseMap);
+              const intensityInfo = intensityById.get(workout.id);
 
               return (
                 <article key={workout.id} className="card-elevated rounded-2xl overflow-hidden">
@@ -335,12 +400,19 @@ export function HistoryView({ workouts, allExercises, onUpdateWorkout, onDeleteW
                     className="w-full min-h-[72px] px-4 py-3 text-left flex items-start justify-between gap-3 hover:bg-[#1B1B21]/60 transition-colors"
                   >
                     <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="flex items-center gap-2 text-xs text-[#A1A1AA] tabular-nums">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#A1A1AA] tabular-nums">
                         <span>{formatDateRu(workout.finishedAt || workout.startedAt)}</span>
                         <span aria-hidden="true">·</span>
                         <span>{summary.workingSets} подх.</span>
                         <span aria-hidden="true">·</span>
                         <span>{formatTonnageKg(summary.tonnageKg)}</span>
+                        {intensityInfo && (
+                          <IntensityBadge
+                            intensity={intensityInfo.intensity}
+                            label={intensityInfo.labelRu}
+                            size="xs"
+                          />
+                        )}
                       </div>
                       <div className="text-sm font-semibold text-[#F4F4F5] truncate">{workout.title}</div>
                       {summary.topMuscles.length > 0 && (
@@ -443,6 +515,9 @@ export function HistoryView({ workouts, allExercises, onUpdateWorkout, onDeleteW
                         </div>
                       ) : (
                         <>
+                          {workout.feedback && (
+                            <WorkoutFeedbackSummary feedback={workout.feedback} />
+                          )}
                           {workout.notes && (
                             <p className="card-inset text-xs text-[#D4D4D8] rounded-xl px-3 py-2">{workout.notes}</p>
                           )}
@@ -515,23 +590,33 @@ export function HistoryView({ workouts, allExercises, onUpdateWorkout, onDeleteW
                               </div>
                             </div>
                           ) : (
-                            <div className="flex gap-2">
+                            <div className="space-y-2">
                               <button
                                 type="button"
-                                onClick={() => handleStartEdit(workout)}
-                                className="btn-tactile-secondary flex-1 min-h-[44px] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5"
+                                onClick={() => onOpenFeedbackModal(workout.id)}
+                                className="btn-tactile-secondary w-full min-h-[44px] rounded-xl text-xs font-semibold text-[#F4F4F5] flex items-center justify-center gap-1.5"
                               >
-                                <Pencil size={15} strokeWidth={1.75} aria-hidden="true" />
-                                Изменить
+                                <MessageSquare size={15} strokeWidth={1.75} aria-hidden="true" />
+                                {workout.feedback ? 'Изменить ощущения' : 'Оценить ощущения'}
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteId(workout.id)}
-                                className="btn-tactile-secondary min-h-[44px] px-4 rounded-xl text-xs font-medium text-[#A1A1AA] hover:text-[#EF4444] flex items-center justify-center gap-1.5"
-                              >
-                                <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
-                                Удалить
-                              </button>
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartEdit(workout)}
+                                  className="btn-tactile-secondary flex-1 min-h-[44px] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5"
+                                >
+                                  <Pencil size={15} strokeWidth={1.75} aria-hidden="true" />
+                                  Изменить
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(workout.id)}
+                                  className="btn-tactile-secondary min-h-[44px] px-4 rounded-xl text-xs font-medium text-[#A1A1AA] hover:text-[#EF4444] flex items-center justify-center gap-1.5"
+                                >
+                                  <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
+                                  Удалить
+                                </button>
+                              </div>
                             </div>
                           )}
                         </>
@@ -544,8 +629,12 @@ export function HistoryView({ workouts, allExercises, onUpdateWorkout, onDeleteW
           </div>
         )
       ) : (
-        <div className="space-y-4">
-          <div className="space-y-1.5">
+        <div className="space-y-5">
+          <PeriodizationPanel analysis={periodization} />
+
+          <div className="space-y-4 pt-1 border-t border-[#26262F]">
+            <h2 className="text-sm font-semibold text-[#F4F4F5]">Прогресс по упражнению</h2>
+            <div className="space-y-1.5">
             <label htmlFor="progress-exercise-select" className="block text-xs font-medium text-[#A1A1AA]">Упражнение</label>
             <select
               id="progress-exercise-select"
@@ -619,6 +708,7 @@ export function HistoryView({ workouts, allExercises, onUpdateWorkout, onDeleteW
               </div>
             </>
           )}
+          </div>
         </div>
       )}
     </div>

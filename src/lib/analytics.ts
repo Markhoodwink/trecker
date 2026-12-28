@@ -14,7 +14,6 @@ import {
   type RecentMuscleExerciseSummary,
   type RirValue,
   type SleepEntry,
-  type SleepRecoverySummary,
   type SmartOverviewSummary,
   type WeeklyOverviewMetrics,
   type WorkoutSession,
@@ -23,15 +22,12 @@ import {
 } from '../../shared/types';
 import { BUILT_IN_EXERCISES } from '../data/exercises';
 import {
-  formatDurationMinRu,
   formatSetBriefRu,
   formatShortDateRu,
 } from './format';
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
-const LOW_SLEEP_THRESHOLD_MIN = 390; // 6.5 ч
-const LOW_SLEEP_MULTIPLIER = 0.85;
 const HEAVY_WEIGHT_RATIO = 1.05;
 const HEAVY_FATIGUE_MULTIPLIER = 1.15;
 const BASE_FATIGUE_PER_SET = 11;
@@ -106,49 +102,6 @@ export function calculateE1RmKg(weightKg: number, reps: number): number | null {
   return roundTo(raw, 1);
 }
 
-export function computeSleepRecoverySummary(
-  sleepEntries: SleepEntry[],
-  now: Date = new Date(),
-): SleepRecoverySummary {
-  void now;
-  const active = sleepEntries
-    .filter((entry) => !entry.deletedAt && entry.durationMin > 0)
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, 3);
-
-  if (active.length === 0) {
-    return {
-      avgDurationMin: null,
-      daysCounted: 0,
-      latestEntry: null,
-      recoveryMultiplier: 1,
-      isSleepLow: false,
-      noteRu:
-        'Данных о сне пока нет. Восстановление считается по стандартному графику.',
-    };
-  }
-
-  const totalMin = active.reduce((sum, entry) => sum + entry.durationMin, 0);
-  const avgDurationMin = Math.round(totalMin / active.length);
-  const latestEntry = active[0];
-  const isSleepLow = avgDurationMin < LOW_SLEEP_THRESHOLD_MIN;
-  const recoveryMultiplier = isSleepLow ? LOW_SLEEP_MULTIPLIER : 1;
-  const avgLabel = formatDurationMinRu(avgDurationMin);
-
-  const noteRu = isSleepLow
-    ? `Средний сон за ${active.length} дн. — ${avgLabel}. Восстановление замедлено примерно на 15%, лучше снизить нагрузку у отказа.`
-    : `Средний сон за ${active.length} дн. — ${avgLabel}. Восстановление идёт в обычном темпе.`;
-
-  return {
-    avgDurationMin,
-    daysCounted: active.length,
-    latestEntry,
-    recoveryMultiplier,
-    isSleepLow,
-    noteRu,
-  };
-}
-
 interface InternalMuscleAccumulator {
   fatigueRaw: number;
   lastTrainedMs: number | null;
@@ -215,7 +168,6 @@ function buildReasonText(
   status: MuscleReadinessStatus,
   acc: InternalMuscleAccumulator,
   daysSince: number | null,
-  sleepPenaltyApplied: boolean,
 ): string {
   const parts: string[] = [];
 
@@ -235,10 +187,6 @@ function buildReasonText(
 
   if (acc.heavierThanBaseline) {
     parts.push('вес выше базы на 5% и более');
-  }
-
-  if (sleepPenaltyApplied && (status === 'overloaded' || status === 'recovering')) {
-    parts.push('недосып замедляет восстановление');
   }
 
   const daysLabel = daysSince === 0 ? 'сегодня' : daysSince === 1 ? 'вчера' : `${daysSince} дн. назад`;
@@ -267,11 +215,12 @@ function buildRecommendationText(
 export function computeSmartOverview(
   workouts: WorkoutSession[],
   allExercises: ExerciseDefinition[],
-  sleepEntries: SleepEntry[],
-  now: Date = new Date(),
+  nowOrLegacySleep?: Date | SleepEntry[],
+  maybeNow?: Date,
 ): SmartOverviewSummary {
+  const now =
+    nowOrLegacySleep instanceof Date ? nowOrLegacySleep : (maybeNow ?? new Date());
   const nowMs = now.getTime();
-  const sleep = computeSleepRecoverySummary(sleepEntries, now);
   const exerciseMap = new Map<string, ExerciseDefinition>();
   for (const ex of allExercises) {
     exerciseMap.set(ex.id, ex);
@@ -338,9 +287,7 @@ export function computeSmartOverview(
     const inPrev7d = ageMs > 7 * DAY_MS && ageMs <= 14 * DAY_MS;
     const in14d = ageMs <= 14 * DAY_MS;
     const hoursAgo = Math.max(0, ageMs / HOUR_MS);
-    const decay = Math.exp(
-      -(hoursAgo * sleep.recoveryMultiplier) / DECAY_TIME_CONSTANT_HOURS,
-    );
+    const decay = Math.exp(-hoursAgo / DECAY_TIME_CONSTANT_HOURS);
 
     let workoutHasWorkingSet = false;
 
@@ -476,7 +423,7 @@ export function computeSmartOverview(
     const fatigueScore = effectiveSets7d > 0 ? Math.min(100, Math.max(0, Math.round(acc.fatigueRaw))) : 0;
     const status = getMuscleStatus(effectiveSets7d, fatigueScore);
     const daysSinceLastTrained = acc.lastTrainedMs !== null ? Math.max(0, Math.floor((nowMs - acc.lastTrainedMs) / DAY_MS)) : null;
-    const sleepPenaltyApplied = sleep.isSleepLow && fatigueScore > 0;
+    const sleepPenaltyApplied = false;
 
     const recentExercises: RecentMuscleExerciseSummary[] = Array.from(
       acc.recentExercises.values(),
@@ -525,7 +472,6 @@ export function computeSmartOverview(
         status,
         acc,
         daysSinceLastTrained,
-        sleepPenaltyApplied,
       ),
       recommendationText: buildRecommendationText(muscle, status),
       recentExercises,
@@ -560,10 +506,7 @@ export function computeSmartOverview(
   } else if (sparedMuscles.length > 0 && recommendedMuscles.length > 0) {
     const recText = formatMuscleListRu(recommendedMuscles, 2);
     const sparedText = formatMuscleListRu(sparedMuscles, 2);
-    const sleepTail = sleep.isSleepLow
-      ? ' Из-за недосыпа лучше оставить больший запас по повторам.'
-      : '';
-    headlineRu = `Сегодня лучше нагрузить ${recText}, а ${sparedText} поберечь.${sleepTail}`;
+    headlineRu = `Сегодня лучше нагрузить ${recText}, а ${sparedText} поберечь.`;
   } else if (sparedMuscles.length > 0) {
     const sparedText = formatMuscleListRu(sparedMuscles, 2);
     headlineRu = `Высокая нагрузка на ${sparedText}. Стоит выбрать восстановительную сессию или дать телу день отдыха.`;
@@ -582,7 +525,6 @@ export function computeSmartOverview(
     workouts7d,
     workingSets7d,
     tonnage7dKg: Math.round(tonnage7dKg),
-    sleep,
   };
 }
 
