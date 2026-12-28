@@ -814,4 +814,124 @@ describe('App shell', () => {
     });
     container.remove();
   });
+
+  it('живая нагрузка на BodyMap обновляется по выполненным рабочим подходам до завершения тренировки', async () => {
+    const nowIso = new Date().toISOString();
+    window.localStorage.setItem(
+      'trecker.draft.v1',
+      JSON.stringify({
+        id: 'draft-live-1',
+        title: 'Ноги плечи',
+        startedAt: nowIso,
+        notes: '',
+        exercises: [
+          {
+            id: 'entry-leg-ext',
+            exerciseId: 'leg-extension',
+            sets: [
+              { id: 'w1', weightKg: 30, reps: 12, rir: 4, isWarmup: true, completed: true },
+              { id: 'u1', weightKg: 54, reps: 9, rir: 4, isWarmup: false, completed: false },
+            ],
+          },
+        ],
+      }),
+    );
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => { root.render(<App />); });
+
+    // Разминка и неотмеченный подход не должны нагружать квадрицепс
+    expect(container.querySelector('g[role="button"][aria-label^="Квадрицепс — Давно не было"]')).not.toBeNull();
+    expect(container.textContent).toContain('Готовность 100%');
+
+    // Переходим в Тренировку и отмечаем рабочий подход выполненным
+    const getTab = (label: string) =>
+      Array.from(container.querySelectorAll('nav[aria-label="Основная навигация"] button')).find(
+        (b) => b.textContent?.trim() === label,
+      ) as HTMLButtonElement;
+
+    await act(async () => { getTab('Тренировка').click(); });
+    const completeBtns = Array.from(container.querySelectorAll('button[aria-label="Отметить подход выполненным"]')) as HTMLButtonElement[];
+    expect(completeBtns.length).toBeGreaterThanOrEqual(1);
+    await act(async () => { completeBtns[0].click(); });
+
+    // Возвращаемся на Обзор: квадрицепс загружен, двухслойный blend внутри clipPath без blur
+    await act(async () => { getTab('Обзор').click(); });
+    const quadsZone = container.querySelector('g[role="button"][aria-label^="Квадрицепс —"]') as SVGGElement;
+    expect(quadsZone.getAttribute('aria-label')).not.toContain('Давно не было');
+    expect(container.querySelector('[data-blend-layer="multiply"][clip-path] [data-muscle="quads"]')).not.toBeNull();
+    expect(container.querySelector('[data-blend-layer="boost"][clip-path] [data-muscle="quads"]')).not.toBeNull();
+    expect(container.querySelector('feGaussianBlur')).toBeNull();
+    expect(container.textContent).not.toContain('Готовность 100%');
+    expect(container.textContent).toContain('0 трен. / 7 дн.');
+    expect(container.textContent).toContain('Выполнено 1 раб. подх.');
+
+    // Открываем MuscleDetailSheet и проверяем примечание про текущую тренировку
+    await act(async () => { quadsZone.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    const dialog = container.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain('Учтены выполненные подходы текущей тренировки (+1)');
+
+    await act(async () => { root.unmount(); });
+    container.remove();
+  });
+
+  it('сохраняет свёрнутое состояние упражнения при переключении вкладок и перезапуске', async () => {
+    const nowIso = new Date().toISOString();
+    window.localStorage.setItem(
+      'trecker.draft.v1',
+      JSON.stringify({
+        id: 'draft-collapse-1',
+        title: 'Ноги плечи',
+        startedAt: nowIso,
+        notes: '',
+        exercises: [
+          {
+            id: 'entry-collapse-ext',
+            exerciseId: 'leg-extension',
+            sets: [{ id: 's1', weightKg: 54, reps: 9, rir: 4, isWarmup: false, completed: true }],
+          },
+        ],
+      }),
+    );
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => { root.render(<App />); });
+
+    const getTab = (label: string) =>
+      Array.from(container.querySelectorAll('nav[aria-label="Основная навигация"] button')).find(
+        (b) => b.textContent?.trim() === label,
+      ) as HTMLButtonElement;
+
+    await act(async () => { getTab('Тренировка').click(); });
+    const collapseBtn = container.querySelector('button[aria-label="Свернуть упражнение"]') as HTMLButtonElement;
+    await act(async () => { collapseBtn.click(); });
+    expect(container.querySelector('input[aria-label^="Вес"]')).toBeNull();
+    expect(window.localStorage.getItem('trecker_workout_collapsed_v1')).toContain('entry-collapse-ext');
+
+    // Переключение на Обзор и обратно сохраняет свёрнутое состояние
+    await act(async () => { getTab('Обзор').click(); });
+    await act(async () => { getTab('Тренировка').click(); });
+    expect(container.querySelector('input[aria-label^="Вес"]')).toBeNull();
+    expect(container.querySelector('button[aria-label="Развернуть упражнение"]')).not.toBeNull();
+
+    await act(async () => { root.unmount(); });
+
+    // Повторное монтирование восстанавливает свёрнутое состояние из localStorage
+    const root2 = createRoot(container);
+    await act(async () => { root2.render(<App />); });
+    const getTab2 = (label: string) =>
+      Array.from(container.querySelectorAll('nav[aria-label="Основная навигация"] button')).find(
+        (b) => b.textContent?.trim() === label,
+      ) as HTMLButtonElement;
+    await act(async () => { getTab2('Тренировка').click(); });
+    expect(container.querySelector('input[aria-label^="Вес"]')).toBeNull();
+    expect(container.querySelector('button[aria-label="Развернуть упражнение"]')).not.toBeNull();
+
+    await act(async () => { root2.unmount(); });
+    container.remove();
+  });
 });

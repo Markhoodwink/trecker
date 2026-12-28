@@ -10,8 +10,6 @@ import {
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import {
-  ALL_MUSCLE_GROUPS,
-  SYNC_CODE_HEADER,
   type ActiveWorkoutDraft,
   type CustomExercise,
   type DailyCheckIn,
@@ -26,32 +24,37 @@ import {
   type WorkoutTemplate,
 } from '../shared/types';
 import { getAllExercises } from './data/exercises';
+import { getLastExercisePerformance } from './lib/analytics';
 import {
-  computeSmartOverview,
-  getLastExercisePerformance,
-  getWeeklyOverviewMetrics,
-} from './lib/analytics';
+  buildLiveWorkoutsForMuscleLoad,
+  computeLiveOverviewWithFeelings,
+  computeLiveWeeklyOverviewMetrics,
+  countActiveWorkingSets,
+  getActiveWorkoutMuscleSets,
+} from './lib/liveWorkoutLoad';
+import {
+  clearCollapsedExercises,
+  loadCollapsedExercises,
+  pruneCollapsedExercises,
+  saveCollapsedExercises,
+} from './lib/workoutCollapsed';
 import { generateId, getTodayDateKey } from './lib/format';
+import { analyzePeriodization } from './lib/periodization';
 import {
-  analyzePeriodization,
-  applyFeelingsToMuscleStates,
-} from './lib/periodization';
-import {
-  buildEffectiveApiUrl,
+  applyImportedBackup,
   checkRemoteProfile,
   countPendingMutations,
   createFreshProfile,
+  downloadBackupSnapshot,
   enqueueFavorites,
   enqueueFocusGoal,
   enqueueMutation,
-  isValidSyncCode,
   loadActiveDraft,
   loadLastSyncedAt,
   loadLocalSnapshot,
   loadPendingMutations,
   loadSyncCode,
   loadSyncSettings,
-  mergeSnapshots,
   resolveDefaultApiBaseUrl,
   saveActiveDraft,
   saveLocalSnapshot,
@@ -90,6 +93,9 @@ export default function App() {
   const [activeDraft, setActiveDraftState] = useState<ActiveWorkoutDraft | null>(
     () => loadActiveDraft(),
   );
+  const [collapsedByExerciseId, setCollapsedByExerciseId] = useState<
+    Record<string, boolean>
+  >(() => loadCollapsedExercises(activeDraft));
   const [syncSettings, setSyncSettingsState] = useState<SyncSettings>(() =>
     loadSyncSettings(),
   );
@@ -112,6 +118,8 @@ export default function App() {
   syncCodeRef.current = syncCode;
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
+  const activeDraftRef = useRef(activeDraft);
+  activeDraftRef.current = activeDraft;
 
   const resolvedApiBaseUrl = useMemo(() => resolveDefaultApiBaseUrl(), []);
 
@@ -145,31 +153,28 @@ export default function App() {
     [snapshot.favorites],
   );
 
-  const overview = useMemo(() => {
-    const baseOverview = computeSmartOverview(visibleWorkouts, allExercises);
-    const adjustedMuscles = applyFeelingsToMuscleStates(
-      baseOverview.muscles,
-      visibleWorkouts,
-      visibleDailyCheckIns,
-    );
-    const sortedMuscles = ALL_MUSCLE_GROUPS.map((m) => adjustedMuscles[m]).sort(
-      (a, b) => {
-        if (b.fatigueScore !== a.fatigueScore) {
-          return b.fatigueScore - a.fatigueScore;
-        }
-        const aDays = a.daysSinceLastTrained ?? Number.POSITIVE_INFINITY;
-        const bDays = b.daysSinceLastTrained ?? Number.POSITIVE_INFINITY;
-        return bDays !== aDays
-          ? bDays - aDays
-          : a.labelRu.localeCompare(b.labelRu, 'ru');
-      },
-    );
-    return {
-      ...baseOverview,
-      muscles: adjustedMuscles,
-      sortedMuscles,
-    };
-  }, [visibleWorkouts, allExercises, visibleDailyCheckIns]);
+  const liveWorkoutsForLoad = useMemo(
+    () => buildLiveWorkoutsForMuscleLoad(visibleWorkouts, activeDraft),
+    [visibleWorkouts, activeDraft],
+  );
+  const activeMuscleSets = useMemo(
+    () => getActiveWorkoutMuscleSets(activeDraft, allExercises),
+    [activeDraft, allExercises],
+  );
+  const activeWorkingSetsCount = useMemo(
+    () => countActiveWorkingSets(activeDraft),
+    [activeDraft],
+  );
+  const overview = useMemo(
+    () =>
+      computeLiveOverviewWithFeelings(
+        liveWorkoutsForLoad,
+        visibleWorkouts,
+        allExercises,
+        visibleDailyCheckIns,
+      ),
+    [liveWorkoutsForLoad, visibleWorkouts, allExercises, visibleDailyCheckIns],
+  );
 
   const periodization = useMemo(
     () =>
@@ -199,12 +204,13 @@ export default function App() {
 
   const weeklyMetrics = useMemo(
     () =>
-      getWeeklyOverviewMetrics(
+      computeLiveWeeklyOverviewMetrics(
         visibleWorkouts,
+        liveWorkoutsForLoad,
         new Date(),
         allExercises,
       ),
-    [visibleWorkouts, allExercises],
+    [visibleWorkouts, liveWorkoutsForLoad, allExercises],
   );
 
   const performSync = useCallback(async (overrideSettings?: SyncSettings) => {
@@ -311,8 +317,31 @@ export default function App() {
   }, []);
 
   const handleChangeDraft = useCallback((draft: ActiveWorkoutDraft | null) => {
+    const prevDraft = activeDraftRef.current;
+    activeDraftRef.current = draft;
     setActiveDraftState(draft);
     saveActiveDraft(draft);
+    if (!draft || draft.id !== prevDraft?.id) {
+      setCollapsedByExerciseId({});
+      clearCollapsedExercises();
+      return;
+    }
+    setCollapsedByExerciseId((prev) => {
+      const pruned = pruneCollapsedExercises(prev, draft.exercises);
+      if (pruned !== prev) saveCollapsedExercises(draft.id, pruned);
+      return pruned;
+    });
+  }, []);
+
+  const handleToggleExerciseCollapsed = useCallback((entryId: string) => {
+    const draftId = activeDraftRef.current?.id ?? null;
+    setCollapsedByExerciseId((prev) => {
+      const next: Record<string, boolean> = { ...prev };
+      if (next[entryId]) delete next[entryId];
+      else next[entryId] = true;
+      saveCollapsedExercises(draftId, next);
+      return next;
+    });
   }, []);
 
   const handleStartEmptyWorkout = useCallback(() => {
@@ -612,7 +641,10 @@ export default function App() {
         syncCodeRef.current = result.syncCode;
         setSnapshot(result.snapshot);
         if (mode === 'replace') {
+          activeDraftRef.current = null;
           setActiveDraftState(null);
+          setCollapsedByExerciseId({});
+          clearCollapsedExercises();
         }
         setSyncState({
           status: result.offline
@@ -641,7 +673,10 @@ export default function App() {
     setSyncCode(fresh.syncCode);
     syncCodeRef.current = fresh.syncCode;
     setSnapshot(fresh.snapshot);
+    activeDraftRef.current = null;
     setActiveDraftState(null);
+    setCollapsedByExerciseId({});
+    clearCollapsedExercises();
     setSyncState((prev) => ({
       ...prev,
       status: 'idle',
@@ -661,90 +696,21 @@ export default function App() {
   );
 
   const handleExportBackup = useCallback(() => {
-    const json = JSON.stringify(snapshot, null, 2);
-    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    const datePart = new Date().toISOString().slice(0, 10);
-    anchor.href = url;
-    anchor.download = `trecker-backup-${datePart}.json`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBackupSnapshot(snapshot);
   }, [snapshot]);
 
   const handleImportBackup = useCallback(
     (incoming: TreckerDatabaseSnapshot, mode: 'merge' | 'replace') => {
-      const nowIso = new Date().toISOString();
-      const nextSnapshot: TreckerDatabaseSnapshot =
-        mode === 'replace'
-          ? {
-              version: incoming.version || 1,
-              updatedAt: nowIso,
-              workouts: incoming.workouts ?? [],
-              customExercises: incoming.customExercises ?? [],
-              templates:
-                incoming.templates && incoming.templates.length > 0
-                  ? incoming.templates
-                  : snapshot.templates.filter((t) => t.isBuiltIn),
-              sleepEntries: incoming.sleepEntries ?? [],
-              dailyCheckIns: incoming.dailyCheckIns ?? [],
-              ...(incoming.favorites ? { favorites: incoming.favorites } : {}),
-              ...(incoming.focusGoal ? { focusGoal: incoming.focusGoal } : {}),
-            }
-          : mergeSnapshots(snapshot, incoming);
-
+      const { nextSnapshot, pendingCount } = applyImportedBackup(
+        snapshot,
+        incoming,
+        mode,
+        settingsRef.current,
+        syncCodeRef.current,
+      );
       setSnapshot(nextSnapshot);
-      saveLocalSnapshot(nextSnapshot);
-
-      let latestPending = loadPendingMutations();
-      for (const w of incoming.workouts ?? []) {
-        latestPending = enqueueMutation('workouts', w);
-      }
-      for (const e of incoming.customExercises ?? []) {
-        latestPending = enqueueMutation('customExercises', e);
-      }
-      for (const t of incoming.templates ?? []) {
-        latestPending = enqueueMutation('templates', t);
-      }
-      for (const s of incoming.sleepEntries ?? []) {
-        latestPending = enqueueMutation('sleepEntries', s);
-      }
-      for (const c of incoming.dailyCheckIns ?? []) {
-        latestPending = enqueueMutation('dailyCheckIns', c);
-      }
-      if (incoming.favorites) {
-        latestPending = enqueueFavorites(incoming.favorites);
-      }
-      if (incoming.focusGoal) {
-        latestPending = enqueueFocusGoal(incoming.focusGoal);
-      }
-      setSyncState((prev) => ({
-        ...prev,
-        pendingCount: countPendingMutations(latestPending),
-      }));
-
-      if (mode === 'replace') {
-        const headers: Record<string, string> = {
-          'Content-Type': 'application/json',
-        };
-        if (settingsRef.current.apiKey.trim()) {
-          headers['X-API-Key'] = settingsRef.current.apiKey.trim();
-        }
-        if (isValidSyncCode(syncCodeRef.current)) {
-          headers[SYNC_CODE_HEADER] = syncCodeRef.current;
-        }
-        void fetch(buildEffectiveApiUrl(settingsRef.current, '/api/import'), {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ mode: 'replace', snapshot: nextSnapshot }),
-        }).catch(() => {
-          // Офлайн — локальные данные сохранены
-        });
-      } else {
-        scheduleSync();
-      }
+      setSyncState((prev) => ({ ...prev, pendingCount }));
+      if (mode !== 'replace') scheduleSync();
     },
     [scheduleSync, snapshot],
   );
@@ -828,11 +794,13 @@ export default function App() {
             weeklyMetrics={weeklyMetrics}
             templates={visibleTemplates}
             allExercises={allExercises}
-            workouts={visibleWorkouts}
+            workouts={liveWorkoutsForLoad}
             dailyCheckIns={visibleDailyCheckIns}
             periodization={periodization}
             focusGoal={snapshot.focusGoal}
             hasActiveDraft={activeDraft !== null}
+            activeMuscleSets={activeMuscleSets}
+            activeWorkingSetsCount={activeWorkingSetsCount}
             onStartFromTemplate={handleStartFromTemplate}
             onStartEmptyWorkout={handleStartEmptyWorkout}
             onResumeWorkout={() => setActiveTab('workout')}
@@ -860,6 +828,8 @@ export default function App() {
             workouts={visibleWorkouts}
             focusGoal={snapshot.focusGoal}
             muscles={overview.muscles}
+            collapsedByExerciseId={collapsedByExerciseId}
+            onToggleExerciseCollapsed={handleToggleExerciseCollapsed}
             favoriteExerciseIds={favoriteExerciseIds}
             onToggleFavorite={handleToggleFavorite}
             onOpenFeedbackForWorkout={(id) => setFeedbackModalWorkoutId(id)}

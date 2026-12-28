@@ -33,12 +33,47 @@ const LEGEND_ORDER: MuscleReadinessStatus[] = [
 
 const STATUS_TINT: Record<
   MuscleReadinessStatus,
-  { color: string; colorOpacity: number; screenOpacity: number }
+  {
+    multiplyColor: string;
+    multiplyOpacity: number;
+    boostColor: string;
+    boostOpacity: number;
+    rimColor: string;
+    rimOpacity: number;
+  }
 > = {
-  overloaded: { color: '#EF4444', colorOpacity: 0.72, screenOpacity: 0.18 },
-  recovering: { color: '#F59E0B', colorOpacity: 0.64, screenOpacity: 0.14 },
-  ready: { color: '#4ADE80', colorOpacity: 0.44, screenOpacity: 0.1 },
-  fresh: { color: 'transparent', colorOpacity: 0, screenOpacity: 0 },
+  overloaded: {
+    multiplyColor: '#DC2626',
+    multiplyOpacity: 0.86,
+    boostColor: '#EF4444',
+    boostOpacity: 0.32,
+    rimColor: '#EF4444',
+    rimOpacity: 0.55,
+  },
+  recovering: {
+    multiplyColor: '#D97706',
+    multiplyOpacity: 0.85,
+    boostColor: '#F59E0B',
+    boostOpacity: 0.28,
+    rimColor: '#F59E0B',
+    rimOpacity: 0.5,
+  },
+  ready: {
+    multiplyColor: '#16A34A',
+    multiplyOpacity: 0.78,
+    boostColor: '#22C55E',
+    boostOpacity: 0.24,
+    rimColor: '#22C55E',
+    rimOpacity: 0.45,
+  },
+  fresh: {
+    multiplyColor: 'transparent',
+    multiplyOpacity: 0,
+    boostColor: 'transparent',
+    boostOpacity: 0,
+    rimColor: 'transparent',
+    rimOpacity: 0,
+  },
 };
 
 const HOTSPOT_MARKERS: Array<{ muscle: MuscleGroup; x: number; y: number }> = [
@@ -215,19 +250,23 @@ export function BodyMap({
             </clipPath>
           </defs>
 
-          {/* Цветовое тонирование 3D-мышц без SVG-размытия для 60–120 FPS на телефоне */}
+          {/* Насыщенное двухслойное тонирование 3D-мышц без SVG-размытия для 60–120 FPS на телефоне */}
           <g
             clipPath={`url(#${clipId})`}
-            style={{ mixBlendMode: 'color' }}
+            data-blend-layer="multiply"
+            style={{ mixBlendMode: 'multiply' }}
             pointerEvents="none"
           >
             {activeZones.map((zone, idx) => {
-              const tint = STATUS_TINT[muscles[zone.muscle].status];
+              const status = muscles[zone.muscle].status;
+              const tint = STATUS_TINT[status];
               return (
                 <g
-                  key={`c-${zone.muscle}-${idx}`}
-                  fill={tint.color}
-                  fillOpacity={tint.colorOpacity}
+                  key={`m-${zone.muscle}-${idx}`}
+                  data-muscle={zone.muscle}
+                  data-status={status}
+                  fill={tint.multiplyColor}
+                  fillOpacity={tint.multiplyOpacity}
                 >
                   {zone.paths.map((d, pIdx) => (
                     <path key={pIdx} d={d} />
@@ -239,16 +278,24 @@ export function BodyMap({
 
           <g
             clipPath={`url(#${clipId})`}
-            style={{ mixBlendMode: 'screen' }}
+            data-blend-layer="boost"
+            style={{ mixBlendMode: 'normal' }}
             pointerEvents="none"
           >
             {activeZones.map((zone, idx) => {
-              const tint = STATUS_TINT[muscles[zone.muscle].status];
+              const status = muscles[zone.muscle].status;
+              const tint = STATUS_TINT[status];
               return (
                 <g
-                  key={`s-${zone.muscle}-${idx}`}
-                  fill={tint.color}
-                  fillOpacity={tint.screenOpacity}
+                  key={`b-${zone.muscle}-${idx}`}
+                  data-muscle={zone.muscle}
+                  data-status={status}
+                  fill={tint.boostColor}
+                  fillOpacity={tint.boostOpacity}
+                  stroke={tint.rimColor}
+                  strokeOpacity={tint.rimOpacity}
+                  strokeWidth={4}
+                  strokeLinejoin="round"
                 >
                   {zone.paths.map((d, pIdx) => (
                     <path key={pIdx} d={d} />
@@ -288,9 +335,9 @@ export function BodyMap({
                     cy={marker.y}
                     r={isHighlighted ? 34 : 26}
                     fill="#09090B"
-                    fillOpacity={isHighlighted ? 0.85 : 0.62}
-                    stroke={isHighlighted ? '#F4F4F5' : dotColor}
-                    strokeOpacity={isHighlighted ? 0.95 : 0.72}
+                    fillOpacity={isHighlighted ? 0.9 : 0.8}
+                    stroke={isHighlighted ? '#F4F4F5' : '#09090B'}
+                    strokeOpacity={isHighlighted ? 0.95 : 0.8}
                     strokeWidth={isHighlighted ? 5 : 4}
                   />
                   <circle

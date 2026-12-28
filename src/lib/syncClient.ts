@@ -543,3 +543,71 @@ export function createFreshProfile(
 
   return { syncCode: newCode, snapshot: freshSnapshot };
 }
+
+export function downloadBackupSnapshot(snapshot: TreckerDatabaseSnapshot): void {
+  const json = JSON.stringify(snapshot, null, 2);
+  const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `trecker-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function applyImportedBackup(
+  currentSnapshot: TreckerDatabaseSnapshot,
+  incoming: TreckerDatabaseSnapshot,
+  mode: 'merge' | 'replace',
+  settings: SyncSettings,
+  syncCode: string,
+  storage?: StorageLike,
+): { nextSnapshot: TreckerDatabaseSnapshot; pendingCount: number } {
+  const nowIso = new Date().toISOString();
+  const nextSnapshot: TreckerDatabaseSnapshot =
+    mode === 'replace'
+      ? {
+          version: incoming.version || 1,
+          updatedAt: nowIso,
+          workouts: incoming.workouts ?? [],
+          customExercises: incoming.customExercises ?? [],
+          templates:
+            incoming.templates && incoming.templates.length > 0
+              ? incoming.templates
+              : currentSnapshot.templates.filter((t) => t.isBuiltIn),
+          sleepEntries: incoming.sleepEntries ?? [],
+          dailyCheckIns: incoming.dailyCheckIns ?? [],
+          ...(incoming.favorites ? { favorites: incoming.favorites } : {}),
+          ...(incoming.focusGoal ? { focusGoal: incoming.focusGoal } : {}),
+        }
+      : mergeSnapshots(currentSnapshot, incoming);
+
+  saveLocalSnapshot(nextSnapshot, storage);
+
+  let latestPending = loadPendingMutations(storage);
+  for (const w of incoming.workouts ?? []) latestPending = enqueueMutation('workouts', w, storage);
+  for (const e of incoming.customExercises ?? []) latestPending = enqueueMutation('customExercises', e, storage);
+  for (const t of incoming.templates ?? []) latestPending = enqueueMutation('templates', t, storage);
+  for (const s of incoming.sleepEntries ?? []) latestPending = enqueueMutation('sleepEntries', s, storage);
+  for (const c of incoming.dailyCheckIns ?? []) latestPending = enqueueMutation('dailyCheckIns', c, storage);
+  if (incoming.favorites) latestPending = enqueueFavorites(incoming.favorites, storage);
+  if (incoming.focusGoal) latestPending = enqueueFocusGoal(incoming.focusGoal, storage);
+
+  if (mode === 'replace') {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...buildAuthHeaders(settings, syncCode),
+    };
+    void fetch(buildEffectiveApiUrl(settings, '/api/import'), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ mode: 'replace', snapshot: nextSnapshot }),
+    }).catch(() => {
+      // Офлайн — локальные данные сохранены
+    });
+  }
+
+  return { nextSnapshot, pendingCount: countPendingMutations(latestPending) };
+}

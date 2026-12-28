@@ -20,6 +20,7 @@ export interface MuscleDetailSheetProps {
   cumulative?: MuscleCumulativeState | null;
   recommendedTemplates?: RankedMuscleTemplate[];
   isInFocus?: boolean;
+  activeWorkoutSets?: number;
   onSetFocusMuscle?: (muscle: MuscleGroup) => void;
   onStartTemplate?: (template: WorkoutTemplate) => void;
   onOpenWorkoutsForMuscle?: (muscle: MuscleGroup) => void;
@@ -116,6 +117,7 @@ export function MuscleDetailSheet({
   cumulative = null,
   recommendedTemplates = [],
   isInFocus = false,
+  activeWorkoutSets = 0,
   onSetFocusMuscle,
   onStartTemplate,
   onOpenWorkoutsForMuscle,
@@ -233,6 +235,12 @@ export function MuscleDetailSheet({
 
         {/* Scrollable content */}
         <div className="p-4 space-y-4 overflow-y-auto overscroll-contain">
+          {activeWorkoutSets > 0 && (
+            <div className="rounded-xl border border-[#26262F] bg-[#191920] px-3 py-2 text-xs text-[#A1A1AA] tabular-nums">
+              Учтены выполненные подходы текущей тренировки (+{activeWorkoutSets})
+            </div>
+          )}
+
           {/* 7d vs 14d grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <StatsColumn title="За 7 дней" stats={analysis.stats7d} />

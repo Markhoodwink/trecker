@@ -53,6 +53,8 @@ export interface WorkoutViewProps {
   favoriteExerciseIds?: string[];
   onToggleFavorite?: (exerciseId: string) => void;
   onOpenFeedbackForWorkout?: (workoutId: string) => void;
+  collapsedByExerciseId?: Record<string, boolean>;
+  onToggleExerciseCollapsed?: (entryId: string) => void;
 }
 
 interface CompletedWorkoutSummary {
@@ -174,13 +176,14 @@ export function WorkoutView({
   favoriteExerciseIds,
   onToggleFavorite,
   onOpenFeedbackForWorkout,
+  collapsedByExerciseId = {},
+  onToggleExerciseCollapsed,
 }: WorkoutViewProps) {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [isNotesOpen, setIsNotesOpen] = useState(false);
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [finishPromptOpen, setFinishPromptOpen] = useState(false);
   const [pendingDeleteExerciseId, setPendingDeleteExerciseId] = useState<string | null>(null);
-  const [collapsedByExerciseId, setCollapsedByExerciseId] = useState<Record<string, boolean>>({});
   const [detailExercise, setDetailExercise] = useState<ExerciseDefinition | null>(null);
   const [lastCompletedSummary, setLastCompletedSummary] =
     useState<CompletedWorkoutSummary | null>(null);
@@ -231,15 +234,11 @@ export function WorkoutView({
     setConfirmCancelOpen(false);
     setFinishPromptOpen(false);
     setPendingDeleteExerciseId(null);
-    setCollapsedByExerciseId({});
     setIsNotesOpen(false);
   };
 
   const handleToggleExerciseCollapse = (exerciseLogId: string) => {
-    setCollapsedByExerciseId((prev) => ({
-      ...prev,
-      [exerciseLogId]: !prev[exerciseLogId],
-    }));
+    onToggleExerciseCollapsed?.(exerciseLogId);
   };
 
   const updateDraft = (updater: (prev: ActiveWorkoutDraft) => ActiveWorkoutDraft) => {

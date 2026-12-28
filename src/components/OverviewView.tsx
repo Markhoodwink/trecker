@@ -38,6 +38,8 @@ export interface OverviewViewProps {
   periodization: PeriodizationAnalysis;
   focusGoal?: TrainingFocusGoal;
   hasActiveDraft: boolean;
+  activeMuscleSets?: Partial<Record<MuscleGroup, number>>;
+  activeWorkingSetsCount?: number;
   onStartFromTemplate: (template: WorkoutTemplate) => void;
   onStartEmptyWorkout: () => void;
   onResumeWorkout: () => void;
@@ -275,6 +277,8 @@ export function OverviewView({
   periodization,
   focusGoal,
   hasActiveDraft,
+  activeMuscleSets,
+  activeWorkingSetsCount = 0,
   onStartFromTemplate,
   onStartEmptyWorkout,
   onResumeWorkout,
@@ -337,7 +341,9 @@ export function OverviewView({
               Идёт тренировка
             </div>
             <div className="text-xs text-[#A1A1AA] truncate mt-0.5">
-              Есть сохранённый черновик
+              {activeWorkingSetsCount > 0
+                ? `Выполнено ${activeWorkingSetsCount} раб. подх. · учтены на карте тела`
+                : 'Есть сохранённый черновик'}
             </div>
           </div>
           <button
@@ -652,6 +658,7 @@ export function OverviewView({
         cumulative={selectedCumulative}
         recommendedTemplates={recommendedTemplates}
         isInFocus={selectedMuscle ? isMuscleInFocus(selectedMuscle, focusGoal) : false}
+        activeWorkoutSets={selectedMuscle ? (activeMuscleSets?.[selectedMuscle] ?? 0) : 0}
         onSetFocusMuscle={(muscle) => {
           setSelectedMuscle(null);
           setPreselectedFocusTarget(muscle);
