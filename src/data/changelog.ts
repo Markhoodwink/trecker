@@ -5,9 +5,18 @@ export interface ChangelogEntry {
   items: string[];
 }
 
-export const APP_VERSION = '1.6.0';
+export const APP_VERSION = '1.6.1';
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.6.1',
+    date: '2026-12-28',
+    title: 'Полное покрытие зон мышц на 3D-карте тела',
+    items: [
+      'Расширены контуры подсветки мышц на 3D-карте тела — квадрицепс, бицепс бедра, икры, спина, ягодицы, плечи и руки теперь равномерно закрывают всю мышцу до границ силуэта без серых зазоров у коленей, по бокам бёдер и вдоль позвоночника',
+      'Service Worker обновлён до trecker-v1.6.1',
+    ],
+  },
   {
     version: '1.6.0',
     date: '2026-12-28',
