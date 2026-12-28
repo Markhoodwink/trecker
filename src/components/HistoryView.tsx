@@ -6,13 +6,18 @@ import {
   type ExerciseDefinition,
   type ExerciseInputMode,
   type ExerciseProgressPoint,
+  type MuscleAnalysis,
   type MuscleGroup,
   type PeriodizationAnalysis,
+  type TrainingFocusGoal,
   type WorkoutSession,
+  type WorkoutTemplate,
 } from '../../shared/types';
 import { getExerciseProgressSeries } from '../lib/analytics';
 import { formatDateRu, formatSetBriefRu, formatTonnageKg, formatWeightKg } from '../lib/format';
-import { classifyWorkoutIntensity } from '../lib/periodization';
+import { dateKeyToNoonIso } from '../lib/liveWorkoutLoad';
+import { classifyWorkoutIntensity, toLocalDateKey } from '../lib/periodization';
+import { AiStatsExportCard } from './AiStatsExportCard';
 import { ExerciseIllustration } from './ExerciseIllustration';
 import {
   HistoryCalendar,
@@ -28,8 +33,14 @@ export interface HistoryViewProps {
   allExercises: ExerciseDefinition[];
   dailyCheckIns: DailyCheckIn[];
   periodization: PeriodizationAnalysis;
+  muscles: Record<MuscleGroup, MuscleAnalysis>;
+  focusGoal?: TrainingFocusGoal;
+  templates?: WorkoutTemplate[];
+  hasActiveDraft?: boolean;
   activeSubTab?: HistorySubTab;
   onChangeSubTab?: (tab: HistorySubTab) => void;
+  onStartWorkoutForDate?: (dateKey: string, template?: WorkoutTemplate) => void;
+  onResumeWorkout?: () => void;
   onUpdateWorkout: (session: WorkoutSession) => void;
   onDeleteWorkout: (id: string) => void;
   onOpenFeedbackModal: (workoutId: string) => void;
@@ -215,8 +226,14 @@ export function HistoryView({
   allExercises,
   dailyCheckIns,
   periodization,
+  muscles,
+  focusGoal,
+  templates = [],
+  hasActiveDraft = false,
   activeSubTab: controlledSubTab,
   onChangeSubTab,
+  onStartWorkoutForDate,
+  onResumeWorkout,
   onUpdateWorkout,
   onDeleteWorkout,
   onOpenFeedbackModal,
@@ -367,6 +384,10 @@ export function HistoryView({
           workouts={sortedWorkouts}
           allExercises={allExercises}
           dailyCheckIns={dailyCheckIns}
+          templates={templates}
+          hasActiveDraft={hasActiveDraft}
+          onStartWorkoutForDate={onStartWorkoutForDate}
+          onResumeWorkout={onResumeWorkout}
           onOpenWorkout={handleOpenWorkoutFromCalendar}
           onOpenFeedback={onOpenFeedbackModal}
           onDeleteWorkout={(id) => {
@@ -442,6 +463,20 @@ export function HistoryView({
                               value={editingDraft.title}
                               onChange={(e) => setEditingDraft({ ...editingDraft, title: e.target.value })}
                               className="card-inset w-full min-h-[44px] px-3 rounded-xl text-base text-[#F4F4F5] focus:outline-none focus:border-[#EF4444]"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label htmlFor={`edit-w-date-${workout.id}`} className="block text-xs font-medium text-[#A1A1AA]">Дата тренировки</label>
+                            <input
+                              id={`edit-w-date-${workout.id}`}
+                              type="date"
+                              value={toLocalDateKey(new Date(Date.parse(editingDraft.finishedAt || editingDraft.startedAt) || Date.now()))}
+                              onChange={(e) => {
+                                const iso = dateKeyToNoonIso(e.target.value);
+                                if (!iso) return;
+                                setEditingDraft({ ...editingDraft, startedAt: iso, finishedAt: iso });
+                              }}
+                              className="card-inset w-full min-h-[44px] px-3 rounded-xl text-base tabular-nums text-[#F4F4F5] focus:outline-none focus:border-[#EF4444]"
                             />
                           </div>
                           <div className="space-y-1">
@@ -631,6 +666,15 @@ export function HistoryView({
       ) : (
         <div className="space-y-5">
           <PeriodizationPanel analysis={periodization} />
+
+          <AiStatsExportCard
+            workouts={sortedWorkouts}
+            dailyCheckIns={dailyCheckIns}
+            allExercises={allExercises}
+            muscles={muscles}
+            periodization={periodization}
+            focusGoal={focusGoal}
+          />
 
           <div className="space-y-4 pt-1 border-t border-[#26262F]">
             <h2 className="text-sm font-semibold text-[#F4F4F5]">Прогресс по упражнению</h2>

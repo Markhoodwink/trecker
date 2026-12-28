@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Info, Pencil, Play, Plus, RefreshCw, Search, Star, Trash2, Upload, X } from 'lucide-react';
+import { Download, Pencil, Play, Plus, RefreshCw, Search, Star, Trash2, Upload, X } from 'lucide-react';
 import {
   EXERCISE_INPUT_MODE_LABELS_RU,
   MUSCLE_LABELS_RU,
@@ -12,7 +12,7 @@ import {
   type WorkoutSession,
   type WorkoutTemplate,
 } from '../../shared/types';
-import { APP_VERSION, CHANGELOG } from '../data/changelog';
+import { CHANGELOG } from '../data/changelog';
 import { formatDateRu } from '../lib/format';
 import {
   MUSCLE_FILTER_OPTIONS,
@@ -20,6 +20,7 @@ import {
   type MuscleFilterValue,
 } from '../lib/muscleFilters';
 import type { CheckRemoteProfileResult } from '../lib/syncClient';
+import { AppUpdateCard } from './AppUpdateCard';
 import { CustomExerciseModal } from './CustomExerciseModal';
 import { ExerciseDetailModal } from './ExerciseDetailModal';
 import { ExerciseIllustration } from './ExerciseIllustration';
@@ -679,20 +680,7 @@ export function LibraryView({
             )}
           </section>
 
-          <section className="card-elevated rounded-2xl p-4 flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-sm font-semibold text-[#F4F4F5] tabular-nums">Трекер v{APP_VERSION}</div>
-              <div className="text-xs text-[#A1A1AA]">Дневник силовых тренировок и восстановления</div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setChangelogOpen(true)}
-              className="btn-tactile-secondary min-h-[44px] px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0 whitespace-nowrap"
-            >
-              <Info size={15} strokeWidth={1.75} aria-hidden="true" />
-              Что нового
-            </button>
-          </section>
+          <AppUpdateCard onOpenChangelog={() => setChangelogOpen(true)} />
         </div>
       )}
 

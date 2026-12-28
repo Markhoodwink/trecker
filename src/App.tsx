@@ -344,11 +344,12 @@ export default function App() {
     });
   }, []);
 
-  const handleStartEmptyWorkout = useCallback(() => {
+  const handleStartEmptyWorkout = useCallback((targetDate?: string) => {
     const nowIso = new Date().toISOString();
     const draft: ActiveWorkoutDraft = {
       id: generateId(),
       title: 'Тренировка',
+      ...(targetDate ? { targetDate } : {}),
       startedAt: nowIso,
       notes: '',
       exercises: [],
@@ -358,7 +359,7 @@ export default function App() {
   }, [handleChangeDraft]);
 
   const handleStartFromTemplate = useCallback(
-    (template: WorkoutTemplate) => {
+    (template: WorkoutTemplate, targetDate?: string) => {
       const nowIso = new Date().toISOString();
       const exercises: WorkoutExerciseLog[] = [];
 
@@ -392,6 +393,7 @@ export default function App() {
         id: generateId(),
         title: template.name,
         templateId: template.id,
+        ...(targetDate ? { targetDate } : {}),
         startedAt: nowIso,
         notes: '',
         exercises,
@@ -844,8 +846,16 @@ export default function App() {
             allExercises={allExercises}
             dailyCheckIns={visibleDailyCheckIns}
             periodization={periodization}
+            muscles={overview.muscles}
+            focusGoal={snapshot.focusGoal}
+            templates={visibleTemplates}
+            hasActiveDraft={activeDraft !== null}
             activeSubTab={historySubTab}
             onChangeSubTab={setHistorySubTab}
+            onStartWorkoutForDate={(dateKey, template) =>
+              template ? handleStartFromTemplate(template, dateKey) : handleStartEmptyWorkout(dateKey)
+            }
+            onResumeWorkout={() => setActiveTab('workout')}
             onUpdateWorkout={handleUpdateWorkout}
             onDeleteWorkout={handleDeleteWorkout}
             onOpenFeedbackModal={(id) => setFeedbackModalWorkoutId(id)}

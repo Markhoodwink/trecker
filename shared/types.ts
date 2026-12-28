@@ -274,6 +274,7 @@ export interface ActiveWorkoutDraft {
   id: string;
   title: string;
   templateId?: string;
+  targetDate?: string;
   startedAt: string;
   notes: string;
   exercises: WorkoutExerciseLog[];

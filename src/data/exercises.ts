@@ -250,7 +250,7 @@ export const BUILT_IN_EXERCISES: ExerciseDefinition[] = [
   },
   {
     id: 'incline-dumbbell-curl',
-    name: 'Сгибание рук с гантелями на наклонной скамье',
+    name: 'Сгибание рук с гантелями стоя',
     primaryMuscles: ['biceps'],
     secondaryMuscles: ['forearms'],
     inputMode: 'weighted',

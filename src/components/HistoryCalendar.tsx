@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   MessageSquare,
+  Plus,
   Trash2,
 } from 'lucide-react';
 import {
@@ -14,6 +15,7 @@ import {
   type WorkoutFeedback,
   type WorkoutIntensity,
   type WorkoutSession,
+  type WorkoutTemplate,
 } from '../../shared/types';
 import { formatDateRu, formatTonnageKg, getTodayDateKey } from '../lib/format';
 import { buildCalendarMonth, INTENSITY_LABELS_RU } from '../lib/periodization';
@@ -22,6 +24,10 @@ export interface HistoryCalendarProps {
   workouts: WorkoutSession[];
   allExercises: ExerciseDefinition[];
   dailyCheckIns: DailyCheckIn[];
+  templates?: WorkoutTemplate[];
+  hasActiveDraft?: boolean;
+  onStartWorkoutForDate?: (dateKey: string, template?: WorkoutTemplate) => void;
+  onResumeWorkout?: () => void;
   onOpenWorkout: (workoutId: string) => void;
   onOpenFeedback: (workoutId: string) => void;
   onDeleteWorkout: (workoutId: string) => void;
@@ -144,6 +150,10 @@ export function HistoryCalendar({
   workouts,
   allExercises,
   dailyCheckIns,
+  templates = [],
+  hasActiveDraft = false,
+  onStartWorkoutForDate,
+  onResumeWorkout,
   onOpenWorkout,
   onOpenFeedback,
   onDeleteWorkout,
@@ -158,6 +168,7 @@ export function HistoryCalendar({
   const [viewMonth, setViewMonth] = useState<{ year: number; monthIndex: number }>(todayYm);
   const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [addWorkoutOpen, setAddWorkoutOpen] = useState(false);
 
   const monthData = useMemo(
     () =>
@@ -206,11 +217,17 @@ export function HistoryCalendar({
   const handleSelectDay = (day: CalendarDaySummary) => {
     setSelectedDateKey(day.dateKey);
     setConfirmDeleteId(null);
+    setAddWorkoutOpen(false);
     if (!day.isCurrentMonth) {
       const parsed = parseDateKeyYearMonth(day.dateKey);
       if (parsed) setViewMonth(parsed);
     }
   };
+
+  const activeTemplates = useMemo(
+    () => templates.filter((t) => !t.deletedAt),
+    [templates],
+  );
 
   const { summary } = monthData;
   const checkIn = selectedDay?.checkIn ?? null;
@@ -360,7 +377,7 @@ export function HistoryCalendar({
       </section>
 
       <section className="card-elevated rounded-2xl p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <h3 className="text-sm font-semibold text-[#F4F4F5] truncate">
               {formatDateRu(selectedDateKey)}
@@ -369,15 +386,93 @@ export function HistoryCalendar({
               <div className="text-[11px] text-[#A1A1AA]">Сегодня</div>
             )}
           </div>
-          <button
-            type="button"
-            onClick={() => onOpenCheckIn(selectedDateKey)}
-            className="btn-tactile-secondary min-h-[44px] px-3 rounded-xl text-xs font-semibold text-[#F4F4F5] inline-flex items-center gap-1.5 shrink-0"
-          >
-            <Activity size={15} strokeWidth={1.75} aria-hidden="true" />
-            <span>{checkIn ? 'Изменить самочувствие' : 'Самочувствие'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onStartWorkoutForDate && (
+              <button
+                type="button"
+                onClick={() => setAddWorkoutOpen((prev) => !prev)}
+                className="btn-tactile-primary min-h-[44px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+              >
+                <Plus size={15} strokeWidth={2} aria-hidden="true" />
+                <span>Тренировка</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onOpenCheckIn(selectedDateKey)}
+              className="btn-tactile-secondary min-h-[44px] px-3 rounded-xl text-xs font-semibold text-[#F4F4F5] inline-flex items-center gap-1.5 shrink-0"
+            >
+              <Activity size={15} strokeWidth={1.75} aria-hidden="true" />
+              <span>{checkIn ? 'Изменить самочувствие' : 'Самочувствие'}</span>
+            </button>
+          </div>
         </div>
+
+        {addWorkoutOpen && onStartWorkoutForDate && (
+          <div className="card-inset rounded-xl border-[#EF4444]/40 p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-[#F4F4F5]">
+                Добавить тренировку за {formatDateRu(selectedDateKey)}
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddWorkoutOpen(false)}
+                className="text-xs text-[#A1A1AA] hover:text-[#F4F4F5] px-2 py-1"
+              >
+                Отмена
+              </button>
+            </div>
+            {hasActiveDraft && (
+              <div className="rounded-lg border border-[#F59E0B]/40 bg-[#F59E0B]/[0.10] px-2.5 py-2 space-y-2">
+                <p className="text-[11px] text-[#FCD34D] leading-snug">
+                  У тебя уже есть незавершённая тренировка. Новая запись заменит текущий черновик.
+                </p>
+                {onResumeWorkout && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddWorkoutOpen(false);
+                      onResumeWorkout();
+                    }}
+                    className="btn-tactile-secondary w-full min-h-[40px] rounded-lg text-xs font-semibold text-[#F4F4F5]"
+                  >
+                    Перейти к текущей
+                  </button>
+                )}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setAddWorkoutOpen(false);
+                onStartWorkoutForDate(selectedDateKey);
+              }}
+              className="btn-tactile-primary w-full min-h-[44px] rounded-xl text-xs font-semibold"
+            >
+              Пустая тренировка
+            </button>
+            {activeTemplates.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-[11px] text-[#A1A1AA]">Или выбери шаблон</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {activeTemplates.map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => {
+                        setAddWorkoutOpen(false);
+                        onStartWorkoutForDate(selectedDateKey, tpl);
+                      }}
+                      className="btn-tactile-secondary min-h-[40px] px-3 rounded-lg text-xs font-medium text-[#F4F4F5]"
+                    >
+                      {tpl.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {checkIn && (
           <div className="rounded-xl border border-[#26262F] bg-[#131317] px-3 py-2.5 space-y-2">

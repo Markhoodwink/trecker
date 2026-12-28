@@ -30,7 +30,8 @@ import {
   type WorkoutPersonalRecordItem,
 } from '../lib/analytics';
 import { rankTemplatesWithFocus } from '../lib/focusGoal';
-import { formatDateRu, formatTonnageKg, generateId } from '../lib/format';
+import { formatDateRu, formatTonnageKg, generateId, getTodayDateKey } from '../lib/format';
+import { dateKeyToNoonIso } from '../lib/liveWorkoutLoad';
 import { classifyWorkoutIntensity } from '../lib/periodization';
 import { ExerciseDetailModal } from './ExerciseDetailModal';
 import { ExercisePickerModal } from './ExercisePickerModal';
@@ -349,12 +350,19 @@ export function WorkoutView({
       allExercises,
     );
 
+    const todayKey = getTodayDateKey();
+    const targetDateKey = activeDraft.targetDate?.trim();
+    const isCustomDate = Boolean(targetDateKey && targetDateKey !== todayKey);
+    const sessionTimestamp = isCustomDate && targetDateKey
+      ? (dateKeyToNoonIso(targetDateKey) ?? nowIso)
+      : nowIso;
+
     const session: WorkoutSession = {
       id: activeDraft.id,
       title,
       ...(activeDraft.templateId ? { templateId: activeDraft.templateId } : {}),
-      startedAt: activeDraft.startedAt,
-      finishedAt: nowIso,
+      startedAt: isCustomDate ? sessionTimestamp : activeDraft.startedAt,
+      finishedAt: sessionTimestamp,
       ...(notes ? { notes } : {}),
       exercises,
       updatedAt: nowIso,
@@ -630,6 +638,34 @@ export function WorkoutView({
             placeholder="Например: Верх тела"
             className="min-h-[44px] w-full rounded-xl border border-[#26262E] bg-[#09090B] px-3 text-base font-semibold text-[#F4F4F5] placeholder:text-[#A1A1AA] focus:border-[#EF4444] focus:outline-none"
           />
+        </div>
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <label
+              htmlFor="workout-date-input"
+              className="mb-1 block text-xs font-medium text-[#A1A1AA]"
+            >
+              Дата тренировки
+            </label>
+            <input
+              id="workout-date-input"
+              type="date"
+              value={activeDraft.targetDate ?? getTodayDateKey()}
+              onChange={(e) => {
+                const nextDate = e.target.value.trim();
+                updateDraft((prev) => ({
+                  ...prev,
+                  targetDate: nextDate || getTodayDateKey(),
+                }));
+              }}
+              className="min-h-[44px] w-full rounded-xl border border-[#26262E] bg-[#09090B] px-3 text-base font-medium tabular-nums text-[#F4F4F5] focus:border-[#EF4444] focus:outline-none"
+            />
+          </div>
+          {activeDraft.targetDate && activeDraft.targetDate !== getTodayDateKey() && (
+            <span className="mb-2 inline-flex shrink-0 items-center rounded-full border border-[#F59E0B]/45 bg-[#F59E0B]/[0.14] px-2.5 py-1 text-[11px] font-medium text-[#FCD34D] tabular-nums">
+              Запись за {formatDateRu(activeDraft.targetDate)}
+            </span>
+          )}
         </div>
         <StatsStrip workingSets={draftStats.workingSets} tonnageKg={draftStats.tonnageKg} />
         <div>

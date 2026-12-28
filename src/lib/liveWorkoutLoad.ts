@@ -10,11 +10,19 @@ import {
   type WorkoutSession,
   type WorkoutSet,
 } from '../../shared/types';
-import {
-  computeSmartOverview,
-  getWeeklyOverviewMetrics,
-} from './analytics';
+import { getTodayDateKey } from './format';
+import { computeSmartOverview, getWeeklyOverviewMetrics } from './analytics';
 import { applyFeelingsToMuscleStates } from './periodization';
+
+export function dateKeyToNoonIso(dateKey: string): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = new Date(year, month - 1, day, 12, 0, 0, 0);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
 
 function isCompletedWorkingSet(set: WorkoutSet): boolean {
   return !set.isWarmup && set.completed && set.reps > 0;
@@ -111,12 +119,20 @@ export function buildLiveWorkoutsForMuscleLoad(
   if (completedExercises.length === 0) return workouts;
 
   const effectiveNowIso = nowIso ?? new Date().toISOString();
+  const targetDateKey = activeWorkout.targetDate?.trim();
+  const effectiveTimestamp =
+    targetDateKey && targetDateKey !== getTodayDateKey()
+      ? (dateKeyToNoonIso(targetDateKey) ?? effectiveNowIso)
+      : effectiveNowIso;
   const syntheticSession: WorkoutSession = {
     id: activeWorkout.id,
     title: activeWorkout.title.trim() || 'Текущая тренировка',
     ...(activeWorkout.templateId ? { templateId: activeWorkout.templateId } : {}),
-    startedAt: activeWorkout.startedAt || effectiveNowIso,
-    finishedAt: effectiveNowIso,
+    startedAt:
+      targetDateKey && targetDateKey !== getTodayDateKey()
+        ? effectiveTimestamp
+        : (activeWorkout.startedAt || effectiveTimestamp),
+    finishedAt: effectiveTimestamp,
     updatedAt: effectiveNowIso,
     exercises: completedExercises,
   };
