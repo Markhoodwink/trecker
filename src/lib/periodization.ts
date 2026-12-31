@@ -23,6 +23,11 @@ import {
   type WorkoutSet,
 } from '../../shared/types';
 import { BUILT_IN_EXERCISES } from '../data/exercises';
+import {
+  classifyWorkoutExerciseSets,
+  getExerciseLoadConfig,
+  RIR_LOAD_FACTOR,
+} from './exerciseBiomechanics';
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
@@ -37,7 +42,7 @@ export const BLOCK_PHASE_LABELS_RU: Record<BlockPhase, string> = {
 
 const MONTH_NAMES_RU = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'] as const;
 const INTENSITY_PRIORITY: Record<'none' | WorkoutIntensity, number> = { none: 0, light: 1, medium: 2, heavy: 3 };
-const RIR_STRAIN: Record<RirValue, number> = { 0: 1.4, 1: 1.2, 2: 1.0, 3: 0.8, 4: 0.6 };
+const RIR_STRAIN: Record<RirValue, number> = RIR_LOAD_FACTOR;
 
 export const PERIODIZATION_MODEL_CONFIG = {
   blockWeeks: BLOCK_WEEKS,
@@ -111,8 +116,10 @@ function computeBaselineStats(
     let wSets = 0;
     for (const log of w.exercises) {
       const def = exMap.get(log.exerciseId);
-      const working = log.sets.filter(isWorkingSet);
-      wSets += working.length;
+      const mode: ExerciseInputMode = def?.inputMode ?? 'weighted';
+      const loadCfg = getExerciseLoadConfig(def);
+      const { workingSets: working } = classifyWorkoutExerciseSets(log.sets, mode);
+      wSets += working.length * loadCfg.strainMultiplier;
       if (def?.inputMode !== 'weighted') continue;
       for (const s of working) {
         if (s.weightKg <= 0) continue;
@@ -142,16 +149,24 @@ export function classifyWorkoutIntensity(
 ): WorkoutIntensityResult {
   const exMap = new Map(exercises.map((ex) => [ex.id, ex]));
   let workingSets = 0;
+  let weightedSets = 0;
+  let autoFeederSets = 0;
+  let rir0Sets = 0;
   let nearFailureSets = 0;
   let rirSum = 0;
   const curWeights = new Map<string, { sum: number; count: number }>();
 
   for (const log of workout.exercises) {
     const def = exMap.get(log.exerciseId);
-    for (const s of log.sets) {
-      if (!isWorkingSet(s)) continue;
+    const mode: ExerciseInputMode = def?.inputMode ?? 'weighted';
+    const loadCfg = getExerciseLoadConfig(def);
+    const { workingSets: effective, autoFeederSets: feeders } = classifyWorkoutExerciseSets(log.sets, mode);
+    autoFeederSets += feeders.length;
+    for (const s of effective) {
       workingSets += 1;
+      weightedSets += loadCfg.strainMultiplier;
       rirSum += s.rir;
+      if (s.rir <= 0) rir0Sets += 1;
       if (s.rir <= 1) nearFailureSets += 1;
       if (def?.inputMode === 'weighted' && s.weightKg > 0) {
         const cur = curWeights.get(log.exerciseId) ?? { sum: 0, count: 0 };
@@ -163,7 +178,11 @@ export function classifyWorkoutIntensity(
   }
 
   if (workingSets === 0) {
-    return { intensity: 'light', score: 0, labelRu: INTENSITY_LABELS_RU.light, workingSets: 0, nearFailureSets: 0, avgRir: null, detailRu: 'Нет отмеченных рабочих подходов' };
+    return {
+      intensity: 'light', score: 0, labelRu: INTENSITY_LABELS_RU.light,
+      workingSets: 0, autoFeederSets, rir0Sets: 0, nearFailureSets: 0, avgRir: null,
+      detailRu: 'Нет отмеченных рабочих подходов',
+    };
   }
 
   let baselineSets = 0;
@@ -178,9 +197,12 @@ export function classifyWorkoutIntensity(
 
   const avgRir = rirSum / workingSets;
   const volumeScore = baselineSets > 0
-    ? clamp(26 * (workingSets / baselineSets), 8, 45)
-    : clamp(workingSets * 2.4, 6, 45);
-  const effortScore = ((4 - avgRir) / 4) * 22 + (nearFailureSets / workingSets) * 13;
+    ? clamp(28 * (weightedSets / baselineSets), 8, 45)
+    : clamp(weightedSets * 2.35, 6, 45);
+  const effortScore =
+    ((4 - avgRir) / 4) * 18 +
+    (nearFailureSets / workingSets) * 16 +
+    Math.min(18, rir0Sets * 4.5);
 
   let heavierBonus = 0;
   for (const [id, v] of curWeights.entries()) {
@@ -204,11 +226,15 @@ export function classifyWorkoutIntensity(
   const score = Math.round(clamp(volumeScore + effortScore + heavierBonus + feedbackDelta, 0, 100));
   const intensity: WorkoutIntensity = score < 38 ? 'light' : score < 68 ? 'medium' : 'heavy';
   const avgRirRounded = roundTo(avgRir, 1);
-  const tail = feedbackDelta > 0 ? ' · тяжелее по самочувствию' : feedbackDelta < 0 ? ' · легче по самочувствию' : '';
+  const detailParts = [`${workingSets} раб. подх.`, `ср. RIR ${avgRirRounded}`];
+  if (rir0Sets > 0) detailParts.push(`отказ (RIR 0): ${rir0Sets}`);
+  if (autoFeederSets > 0) detailParts.push(`подводящих: ${autoFeederSets}`);
+  if (feedbackDelta > 0) detailParts.push('тяжелее по самочувствию');
+  else if (feedbackDelta < 0) detailParts.push('легче по самочувствию');
 
   return {
     intensity, score, labelRu: INTENSITY_LABELS_RU[intensity], workingSets,
-    nearFailureSets, avgRir: avgRirRounded, detailRu: `${workingSets} раб. подх. · ср. RIR ${avgRirRounded}${tail}`,
+    autoFeederSets, rir0Sets, nearFailureSets, avgRir: avgRirRounded, detailRu: detailParts.join(' · '),
   };
 }
 
@@ -447,12 +473,13 @@ export function analyzePeriodization(
       for (const log of w.exercises) {
         const def = exMap.get(log.exerciseId);
         if (!def) continue;
-        const working = log.sets.filter(isWorkingSet);
+        const { workingSets: working } = classifyWorkoutExerciseSets(log.sets, def.inputMode);
         if (working.length === 0) continue;
         hasWorking = true;
+        const loadCfg = getExerciseLoadConfig(def);
         const targets = getExerciseTargets(def);
         for (const s of working) {
-          const strain = RIR_STRAIN[s.rir] ?? 1.0;
+          const strain = (RIR_STRAIN[s.rir] ?? 1.0) * loadCfg.strainMultiplier;
           b.workingSets += 1;
           b.weightedLoad += strain;
           for (const t of targets) {

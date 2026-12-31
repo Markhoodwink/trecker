@@ -427,6 +427,8 @@ export interface WorkoutIntensityResult {
   score: number;
   labelRu: string;
   workingSets: number;
+  autoFeederSets?: number;
+  rir0Sets?: number;
   nearFailureSets: number;
   avgRir: number | null;
   detailRu: string;

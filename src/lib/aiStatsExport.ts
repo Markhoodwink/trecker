@@ -20,6 +20,11 @@ import {
   calculateE1RmKg,
   getWorkoutPersonalRecords,
 } from './analytics';
+import {
+  classifyWorkoutExerciseSets,
+  getExerciseLoadTier,
+  type ExerciseLoadTier,
+} from './exerciseBiomechanics';
 import { getFocusProgress, getFocusTargetLabel } from './focusGoal';
 import { formatDateRu, formatSetBriefRu, getTodayDateKey } from './format';
 import {
@@ -108,6 +113,7 @@ export interface AiExportExerciseSummary {
   exerciseId: string;
   name: string;
   equipmentLabel: string;
+  loadTier: ExerciseLoadTier;
   inputMode: ExerciseInputMode;
   primaryMusclesRu: string[];
   secondaryMusclesRu: string[];
@@ -151,6 +157,7 @@ export interface AiExportWorkoutItem {
   intensityLabelRu: string;
   intensityDetailRu: string;
   workingSets: number;
+  autoFeederSetsCount: number;
   warmupSetsCount: number;
   incompleteSetsCount: number;
   tonnageKg: number;
@@ -197,6 +204,7 @@ export interface AiStatsExportPayload {
   summary: {
     workoutsCount: number;
     workingSets: number;
+    autoFeederSetsCount: number;
     warmupSetsCount: number;
     incompleteSetsCount: number;
     tonnageKg: number;
@@ -428,6 +436,7 @@ export function buildAiStatsPayload(params: BuildAiStatsParams): AiStatsExportPa
   const exAcc = new Map<string, ExAcc>();
 
   let totalSets = 0;
+  let totalAutoFeeders = 0;
   let totalWarmups = 0;
   let totalIncomplete = 0;
   let totalTonnage = 0;
@@ -460,6 +469,7 @@ export function buildAiStatsPayload(params: BuildAiStatsParams): AiStatsExportPa
     const weekdayRu = WEEKDAYS_RU[new Date(workoutTs).getDay()] ?? '';
 
     let wSets = 0;
+    let wAutoFeeders = 0;
     let wWarmups = 0;
     let wIncomplete = 0;
     let wTonnage = 0;
@@ -478,7 +488,8 @@ export function buildAiStatsPayload(params: BuildAiStatsParams): AiStatsExportPa
       wWarmups += warmups;
       wIncomplete += incomplete;
 
-      const working = log.sets.filter(isCompletedWorkingSet);
+      const { workingSets: working, autoFeederSets: feeders } = classifyWorkoutExerciseSets(log.sets, inputMode);
+      wAutoFeeders += feeders.length;
       if (working.length === 0) continue;
 
       const trimmedNote = log.notes?.trim() || undefined;
@@ -599,6 +610,7 @@ export function buildAiStatsPayload(params: BuildAiStatsParams): AiStatsExportPa
     else heavyCount += 1;
 
     totalSets += wSets;
+    totalAutoFeeders += wAutoFeeders;
     totalWarmups += wWarmups;
     totalIncomplete += wIncomplete;
     totalTonnage += wTonnage;
@@ -630,6 +642,7 @@ export function buildAiStatsPayload(params: BuildAiStatsParams): AiStatsExportPa
       intensityLabelRu: cls.labelRu,
       intensityDetailRu: cls.detailRu,
       workingSets: wSets,
+      autoFeederSetsCount: wAutoFeeders,
       warmupSetsCount: wWarmups,
       incompleteSetsCount: wIncomplete,
       tonnageKg: Math.round(wTonnage),
@@ -768,6 +781,7 @@ export function buildAiStatsPayload(params: BuildAiStatsParams): AiStatsExportPa
         exerciseId: item.def.id,
         name: item.def.name,
         equipmentLabel: item.def.equipmentLabel,
+        loadTier: getExerciseLoadTier(item.def),
         inputMode: item.def.inputMode,
         primaryMusclesRu: item.def.primaryMuscles.map((m) => MUSCLE_LABELS_RU[m]),
         secondaryMusclesRu: item.def.secondaryMuscles.map((m) => MUSCLE_LABELS_RU[m]),
@@ -818,6 +832,7 @@ export function buildAiStatsPayload(params: BuildAiStatsParams): AiStatsExportPa
     summary: {
       workoutsCount: workoutItems.length,
       workingSets: totalSets,
+      autoFeederSetsCount: totalAutoFeeders,
       warmupSetsCount: totalWarmups,
       incompleteSetsCount: totalIncomplete,
       tonnageKg: Math.round(totalTonnage),

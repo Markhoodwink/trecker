@@ -22,6 +22,13 @@ import {
 } from '../../shared/types';
 import { BUILT_IN_EXERCISES } from '../data/exercises';
 import {
+  AUTO_FEEDER_CONFIG,
+  classifyWorkoutExerciseSets,
+  EXERCISE_LOAD_TIER_CONFIG,
+  getExerciseLoadConfig,
+  RIR_LOAD_FACTOR,
+} from './exerciseBiomechanics';
+import {
   formatSetBriefRu,
   formatShortDateRu,
 } from './format';
@@ -31,9 +38,9 @@ const HOUR_MS = 3_600_000;
 const HEAVY_WEIGHT_RATIO = 1.05;
 const HEAVY_FATIGUE_MULTIPLIER = 1.15;
 const BASE_FATIGUE_PER_SET = 11;
-const DECAY_TIME_CONSTANT_HOURS = 42;
+const DECAY_TIME_CONSTANT_HOURS = EXERCISE_LOAD_TIER_CONFIG.compound.decayTimeConstantHours;
 
-const RIR_FATIGUE_FACTOR: Record<RirValue, number> = { 0: 1.35, 1: 1.2, 2: 1.0, 3: 0.82, 4: 0.65 };
+const RIR_FATIGUE_FACTOR: Record<RirValue, number> = RIR_LOAD_FACTOR;
 
 export const ANALYTICS_MODEL_CONFIG = {
   baseFatiguePerSet: BASE_FATIGUE_PER_SET,
@@ -44,6 +51,8 @@ export const ANALYTICS_MODEL_CONFIG = {
   overloadedThreshold: 65,
   recoveringThreshold: 35,
   rirFatigueFactor: RIR_FATIGUE_FACTOR,
+  loadTiers: EXERCISE_LOAD_TIER_CONFIG,
+  autoFeeder: AUTO_FEEDER_CONFIG,
 } as const;
 
 function isWorkingSet(set: WorkoutSet): boolean {
@@ -255,9 +264,11 @@ export function computeSmartOverview(
       const def = exerciseMap.get(log.exerciseId);
       if (!def || def.inputMode !== 'weighted') continue;
 
-      const workingSets = log.sets.filter(
-        (s) => isWorkingSet(s) && s.weightKg > 0,
+      const { workingSets: allWorking } = classifyWorkoutExerciseSets(
+        log.sets,
+        def.inputMode,
       );
+      const workingSets = allWorking.filter((s) => s.weightKg > 0);
       if (workingSets.length === 0) continue;
 
       const bucket = in7d ? weightStats7d : weightStatsBaseline;
@@ -298,17 +309,18 @@ export function computeSmartOverview(
     const inPrev7d = ageMs > 7 * DAY_MS && ageMs <= 14 * DAY_MS;
     const in14d = ageMs <= 14 * DAY_MS;
     const hoursAgo = Math.max(0, ageMs / HOUR_MS);
-    const decay = Math.exp(-hoursAgo / DECAY_TIME_CONSTANT_HOURS);
 
     let workoutHasWorkingSet = false;
 
     for (const log of workout.exercises) {
       const def = exerciseMap.get(log.exerciseId);
       if (!def) continue;
-      const workingSets = log.sets.filter(isWorkingSet);
+      const { workingSets } = classifyWorkoutExerciseSets(log.sets, def.inputMode);
       if (workingSets.length === 0) continue;
 
       workoutHasWorkingSet = true;
+      const loadConfig = getExerciseLoadConfig(def);
+      const decay = Math.exp(-hoursAgo / loadConfig.decayTimeConstantHours);
       const isHeavier = in7d && heavierExercises.has(log.exerciseId);
       const heavyMultiplier = isHeavier ? HEAVY_FATIGUE_MULTIPLIER : 1;
 
@@ -362,7 +374,12 @@ export function computeSmartOverview(
               acc.bestE1Rm7d = e1rm;
             }
             acc.fatigueRaw +=
-              BASE_FATIGUE_PER_SET * roleFactor * rirFactor * heavyMultiplier * decay;
+              BASE_FATIGUE_PER_SET *
+              loadConfig.fatigueMultiplier *
+              roleFactor *
+              rirFactor *
+              heavyMultiplier *
+              decay;
           }
 
           if (inPrev7d) {

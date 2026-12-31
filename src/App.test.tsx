@@ -849,7 +849,7 @@ describe('App shell', () => {
             exerciseId: 'leg-extension',
             sets: [
               { id: 'w1', weightKg: 30, reps: 12, rir: 4, isWarmup: true, completed: true },
-              { id: 'u1', weightKg: 54, reps: 9, rir: 4, isWarmup: false, completed: false },
+              { id: 'u1', weightKg: 54, reps: 9, rir: 1, isWarmup: false, completed: false },
             ],
           },
         ],

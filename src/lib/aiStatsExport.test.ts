@@ -202,7 +202,7 @@ describe('aiStatsExport', () => {
     const parsedJson = JSON.parse(json);
     expect(parsedJson.summary.workoutsCount).toBe(2);
     expect(parsedJson.schemaVersion).toBe(2);
-    expect(parsedJson.analyticsConfig.fatigue.decayTimeConstantHours).toBe(42);
+    expect(parsedJson.analyticsConfig.fatigue.decayTimeConstantHours).toBe(38);
     expect(buildExportFilename(range7d, 'markdown')).toBe('trecker-stats-2026-12-22_2026-12-28.md');
     expect(buildExportFilename(range7d, 'json')).toBe('trecker-stats-2026-12-22_2026-12-28.json');
 

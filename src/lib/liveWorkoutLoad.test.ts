@@ -121,8 +121,11 @@ describe('liveWorkoutLoad', () => {
       [],
       NOW,
     );
-    expect(overview.muscles.quads.status).toBe('recovering');
-    expect(overview.muscles.quads.fatigueScore).toBeGreaterThanOrEqual(35);
+    // По калибровке v1.9.0 (изоляция ×0.9, RIR 4+ ×0.42): 6 лёгких подходов дают ~25 ед. усталости —
+    // мышца сразу выходит из «fresh» (видна на карте тела как «ready»), но не уходит в перегруз.
+    expect(overview.muscles.quads.status).toBe('ready');
+    expect(overview.muscles.quads.fatigueScore).toBeGreaterThanOrEqual(20);
+    expect(overview.muscles.quads.fatigueScore).toBeLessThan(35);
     expect(overview.muscles.quads.stats7d.workingSets).toBe(6);
     expect(overview.muscles.quads.stats7d.tonnageKg).toBe(54 * 9 * 6);
     expect(overview.muscles.chest.status).toBe('fresh');

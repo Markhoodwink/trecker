@@ -24,7 +24,7 @@ export function formatAiStatsMarkdown(payload: AiStatsExportPayload): string {
     '',
     '## Сводка периода',
     `- Тренировок: ${summary.workoutsCount} (лёгкие: ${summary.lightCount}, средние: ${summary.mediumCount}, тяжёлые: ${summary.heavyCount})`,
-    `- Рабочих подходов (без разминки): ${summary.workingSets} (разминок: ${summary.warmupSetsCount}, незавершённых: ${summary.incompleteSetsCount})`,
+    `- Рабочих подходов (без разминки): ${summary.workingSets} (разминок: ${summary.warmupSetsCount}, авто-подводящих: ${summary.autoFeederSetsCount}, незавершённых: ${summary.incompleteSetsCount})`,
     `- Рабочий тоннаж: ${formatTonnageKg(summary.tonnageKg)}`,
     `- Средний RIR: ${summary.avgRir !== null ? summary.avgRir.toFixed(1) : '—'} · близко к отказу (RIR ≤ 1): ${summary.nearFailureSets}`,
     `- Распределение RIR: ${formatRirHistogram(summary.rirDistribution)}`,
@@ -126,7 +126,7 @@ export function formatAiStatsMarkdown(payload: AiStatsExportPayload): string {
           : '';
       const rir = ex.avgRir !== null ? `, ср. RIR ${ex.avgRir.toFixed(1)}` : '';
       lines.push(
-        `- ${ex.name} [${ex.equipmentLabel}; ${ex.primaryMusclesRu.join(', ')}] ` +
+        `- ${ex.name} [${ex.equipmentLabel}; ${ex.loadTier}; ${ex.primaryMusclesRu.join(', ')}] ` +
           `(${ex.sessionsCount} трен., ${ex.workingSets} раб. / ${ex.warmupSetsCount} разм., ${formatTonnageKg(ex.tonnageKg)}${rir}): ` +
           `старт «${ex.firstTopSetLabel}» → крайний «${ex.latestTopSetLabel}»${e1rmBest}${e1rmDelta}`,
       );
@@ -153,6 +153,7 @@ export function formatAiStatsMarkdown(payload: AiStatsExportPayload): string {
       const rir = w.avgRir !== null ? `, ср. RIR ${w.avgRir.toFixed(1)}` : '';
       const extras: string[] = [];
       if (w.warmupSetsCount > 0) extras.push(`разм.: ${w.warmupSetsCount}`);
+      if (w.autoFeederSetsCount > 0) extras.push(`подвод.: ${w.autoFeederSetsCount}`);
       if (w.incompleteSetsCount > 0) extras.push(`не отмеч.: ${w.incompleteSetsCount}`);
       const extrasStr = extras.length > 0 ? `, ${extras.join(', ')}` : '';
       lines.push(
@@ -181,9 +182,11 @@ export function formatAiStatsMarkdown(payload: AiStatsExportPayload): string {
   lines.push(
     '',
     '## Параметры текущего алгоритма анализа (для калибровки)',
-    `- Усталость: baseFatiguePerSet=${cfg.fatigue.baseFatiguePerSet}, decayTau=${cfg.fatigue.decayTimeConstantHours} ч, secondaryRoleFactor=${cfg.fatigue.secondaryRoleFactor}, heavyWeightRatio=${cfg.fatigue.heavyWeightRatio} (×${cfg.fatigue.heavyFatigueMultiplier})`,
+    `- Усталость: baseFatiguePerSet=${cfg.fatigue.baseFatiguePerSet}, secondaryRoleFactor=${cfg.fatigue.secondaryRoleFactor}, heavyWeightRatio=${cfg.fatigue.heavyWeightRatio} (×${cfg.fatigue.heavyFatigueMultiplier})`,
+    `- Уровни нагрузки: heavy_compound ×${cfg.fatigue.loadTiers.heavy_compound.fatigueMultiplier} (τ=${cfg.fatigue.loadTiers.heavy_compound.decayTimeConstantHours} ч), compound ×${cfg.fatigue.loadTiers.compound.fatigueMultiplier} (τ=${cfg.fatigue.loadTiers.compound.decayTimeConstantHours} ч), isolation ×${cfg.fatigue.loadTiers.isolation.fatigueMultiplier} (τ=${cfg.fatigue.loadTiers.isolation.decayTimeConstantHours} ч)`,
     `- Пороги статуса мышц: ready < ${cfg.fatigue.recoveringThreshold} ≤ recovering < ${cfg.fatigue.overloadedThreshold} ≤ overloaded`,
-    `- Множители RIR (усталость): 0→${cfg.fatigue.rirFatigueFactor[0]}, 1→${cfg.fatigue.rirFatigueFactor[1]}, 2→${cfg.fatigue.rirFatigueFactor[2]}, 3→${cfg.fatigue.rirFatigueFactor[3]}, 4+→${cfg.fatigue.rirFatigueFactor[4]}`,
+    `- Множители RIR (усталость/нагрузка): 0→${cfg.fatigue.rirFatigueFactor[0]}, 1→${cfg.fatigue.rirFatigueFactor[1]}, 2→${cfg.fatigue.rirFatigueFactor[2]}, 3→${cfg.fatigue.rirFatigueFactor[3]}, 4+→${cfg.fatigue.rirFatigueFactor[4]}`,
+    `- Авто-подводящие (только weighted, до пика): вес ≤ ${Math.round(cfg.fatigue.autoFeeder.maxWeightRatioToPeak * 100)}%, e1RM ≤ ${Math.round(cfg.fatigue.autoFeeder.maxE1RmRatioToPeak * 100)}%, RIR ≥ ${cfg.fatigue.autoFeeder.minRir}`,
     `- Классификация сессии: light < ${cfg.intensity.lightThreshold} ≤ medium < ${cfg.intensity.heavyThreshold} ≤ heavy`,
     '',
     '---',
