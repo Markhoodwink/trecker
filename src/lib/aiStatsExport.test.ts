@@ -165,24 +165,60 @@ describe('aiStatsExport', () => {
       now: NOW,
     });
 
+    expect(payload7d.schemaVersion).toBe(2);
     expect(payload7d.summary.workoutsCount).toBe(2);
     expect(payload7d.summary.workingSets).toBe(4);
+    expect(payload7d.summary.warmupSetsCount).toBe(2);
+    expect(payload7d.summary.incompleteSetsCount).toBe(2);
     expect(payload7d.summary.tonnageKg).toBe(14 * 10 * 2 + 16 * 10 * 2);
     expect(payload7d.summary.checkInsCount).toBe(1);
     expect(payload7d.summary.nearFailureSets).toBe(2);
+    expect(payload7d.summary.rirDistribution).toEqual({ rir0: 0, rir1: 2, rir2: 2, rir3: 0, rir4Plus: 0 });
+    expect(payload7d.summary.personalRecordsCount).toBe(2);
+    expect(payload7d.frequency.periodDays).toBe(7);
+    expect(payload7d.frequency.avgDaysBetweenWorkouts).toBe(4);
     expect(payload7d.focusGoal?.targetLabelRu).toBe('Руки');
+    expect(payload7d.periodization.weeklyPoints).toHaveLength(8);
+    expect(payload7d.analyticsConfig.fatigue.baseFatiguePerSet).toBeGreaterThan(0);
+    expect(payload7d.analyticsConfig.intensity.lightThreshold).toBeGreaterThan(0);
+    expect(payload7d.exercises[0]?.e1RmDeltaKg).toBeGreaterThan(0);
+    expect(payload7d.exercises[0]?.sessionHistory).toHaveLength(2);
+    expect(payload7d.workouts[1]?.intensityScore).toBeGreaterThan(0);
+    expect(payload7d.workouts[1]?.exercises[0]?.sets).toHaveLength(4);
+    expect(payload7d.subjectiveSummary.topSoreMuscles[0]).toEqual({ labelRu: 'Бицепс', count: 1 });
 
     const md = formatAiStatsMarkdown(payload7d);
     expect(md).toContain('# Отчёт по тренировкам (Последние 7 дней)');
     expect(md).toContain('Сгибание рук с гантелями стоя');
     expect(md).toContain('Руки Б');
     expect(md).toContain('Бодрое утро');
+    expect(md).toContain('Распределение RIR:');
+    expect(md).toContain('Параметры текущего алгоритма анализа');
+    expect(md).toContain('Динамика по неделям:');
+    expect(md).toContain('Субъективное восстановление');
     expect(md).not.toContain('Старая тренировка');
 
     const json = formatAiStatsJson(payload7d);
-    expect(JSON.parse(json).summary.workoutsCount).toBe(2);
+    const parsedJson = JSON.parse(json);
+    expect(parsedJson.summary.workoutsCount).toBe(2);
+    expect(parsedJson.schemaVersion).toBe(2);
+    expect(parsedJson.analyticsConfig.fatigue.decayTimeConstantHours).toBe(42);
     expect(buildExportFilename(range7d, 'markdown')).toBe('trecker-stats-2026-12-22_2026-12-28.md');
     expect(buildExportFilename(range7d, 'json')).toBe('trecker-stats-2026-12-22_2026-12-28.json');
+
+    // Сравнение с прошлым аналогичным периодом при наличии тренировки до окна
+    const rangeWithPrev = resolveExportDateRange('custom', '2026-12-27', '2026-12-30', NOW);
+    const payloadWithPrev = buildAiStatsPayload({
+      workouts,
+      dailyCheckIns: checkIns,
+      allExercises: BUILT_IN_EXERCISES,
+      muscles: overview.muscles,
+      periodization,
+      range: rangeWithPrev,
+      now: NOW,
+    });
+    expect(payloadWithPrev.previousPeriodComparison?.workoutsCount).toBe(1);
+    expect(payloadWithPrev.previousPeriodComparison?.workingSets).toBe(2);
 
     // Custom range с перепутанными границами автоматически выравнивается
     const customRange = resolveExportDateRange('custom', '2026-12-28', '2026-11-01', NOW);

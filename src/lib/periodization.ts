@@ -39,6 +39,14 @@ const MONTH_NAMES_RU = ['Январь', 'Февраль', 'Март', 'Апре�
 const INTENSITY_PRIORITY: Record<'none' | WorkoutIntensity, number> = { none: 0, light: 1, medium: 2, heavy: 3 };
 const RIR_STRAIN: Record<RirValue, number> = { 0: 1.4, 1: 1.2, 2: 1.0, 3: 0.8, 4: 0.6 };
 
+export const PERIODIZATION_MODEL_CONFIG = {
+  blockWeeks: BLOCK_WEEKS,
+  heavyWeightRatio: HEAVY_WEIGHT_RATIO,
+  lightThreshold: 38,
+  heavyThreshold: 68,
+  rirStrainFactor: RIR_STRAIN,
+} as const;
+
 const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
 const roundTo = (v: number, d: number): number => Math.round(v * 10 ** d) / 10 ** d;
 const isWorkingSet = (s: WorkoutSet): boolean => !s.isWarmup && s.completed && s.reps > 0;

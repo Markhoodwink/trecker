@@ -35,6 +35,17 @@ const DECAY_TIME_CONSTANT_HOURS = 42;
 
 const RIR_FATIGUE_FACTOR: Record<RirValue, number> = { 0: 1.35, 1: 1.2, 2: 1.0, 3: 0.82, 4: 0.65 };
 
+export const ANALYTICS_MODEL_CONFIG = {
+  baseFatiguePerSet: BASE_FATIGUE_PER_SET,
+  decayTimeConstantHours: DECAY_TIME_CONSTANT_HOURS,
+  heavyWeightRatio: HEAVY_WEIGHT_RATIO,
+  heavyFatigueMultiplier: HEAVY_FATIGUE_MULTIPLIER,
+  secondaryRoleFactor: 0.5,
+  overloadedThreshold: 65,
+  recoveringThreshold: 35,
+  rirFatigueFactor: RIR_FATIGUE_FACTOR,
+} as const;
+
 function isWorkingSet(set: WorkoutSet): boolean {
   return !set.isWarmup && set.completed && set.reps > 0;
 }
